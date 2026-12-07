@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#F8FAFC">
+  <title>Chi tiết bao bì — E-PACK</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=Fraunces:opsz,wght@9..144,600;9..144,700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/site.css">
+</head>
+<body>
+  <div id="siteHeader"></div>
+  <main class="wrap">
+    <div style="padding-top:20px"><a class="muted small" href="category.html">← Trở về thư viện bao bì</a></div>
+    <section class="section" style="padding-top:20px">
+      <div class="detail-layout">
+        <div>
+          <div class="detail-preview"><img id="productImage" src="img/packaging-box.jpg" alt="Mẫu bao bì"><img class="detail-logo" id="logoPreview" alt="Logo xem trước" hidden></div>
+          <div class="upload-area" id="uploadArea">
+            <label for="logoInput">＋ Tải logo doanh nghiệp lên (PNG, SVG, AI)</label>
+            <input id="logoInput" type="file" accept="image/png,image/svg+xml,.ai">
+            <p>Kéo thả logo lên đây · File PNG/SVG tối đa 250 KB để xem trước · AI cần chuyển định dạng</p>
+            <div class="file-name" id="logoFileName" aria-live="polite"></div>
+          </div>
+        </div>
+        <section class="detail-info">
+          <span class="product-tag" id="productCategory"></span>
+          <h2 id="productName"></h2>
+          <div class="product-rating"><span id="productRating"></span> · <span id="reviewCount"></span></div>
+          <p class="detail-description" id="productDescription"></p>
+          <div class="detail-price"><span id="unitPrice"></span><small> / sản phẩm · giá tham khảo</small></div>
+          <div class="pill-row"><span class="badge">✓ Xưởng đối tác phù hợp</span><span class="pill" id="discountPill"></span><span class="pill" id="soldPill"></span></div>
+          <div class="config-grid">
+            <label class="field"><span>Kích thước · Dài (mm)</span><input id="length" type="number" min="10" max="2000"></label>
+            <label class="field"><span>Rộng (mm)</span><input id="width" type="number" min="10" max="2000"></label>
+            <label class="field"><span>Cao (mm)</span><input id="height" type="number" min="1" max="2000"></label>
+            <label class="field"><span>Chất liệu</span><select id="material"><option>Kraft</option><option>Ivory</option><option>Couche</option><option>Carton sóng</option><option>Decal nhựa</option></select></label>
+            <label class="field"><span>Số lượng đặt in</span><select id="quantity"><option value="500">500</option><option value="1000" selected>1.000</option><option value="5000">5.000</option><option value="10000">10.000</option></select></label>
+            <label class="field"><span>Gia công</span><select id="finish"><option>Cán mờ</option><option>Cán bóng</option><option>Ép kim</option><option>Phủ UV</option></select></label>
+          </div>
+          <div class="panel" style="background:var(--mint);border-color:var(--mint-line);padding:12px">
+            <span class="small" style="color:var(--green-ink)">Tổng giá dự kiến theo số lượng</span>
+            <strong id="totalPrice" style="display:block;color:var(--green-ink);font:700 23px Fraunces,Georgia,serif"></strong>
+            <span id="unitEstimate" class="small" style="color:var(--muted)"></span>
+          </div>
+          <div class="admin-actions" style="margin-top:12px">
+            <button class="btn btn-primary" id="addToCart" type="button">Thêm vào giỏ hàng</button>
+            <button class="btn btn-outline" id="requestQuote" type="button">Yêu cầu báo giá</button>
+          </div>
+          <p class="muted small" style="margin:9px 0 0">Giá là ước tính; xưởng xác nhận báo giá chính thức sau khi nhận yêu cầu.</p>
+        </section>
+      </div>
+      <div class="detail-tabs" role="tablist" aria-label="Thông tin sản phẩm">
+        <button type="button" role="tab" aria-selected="true" aria-controls="tabSpecs" id="tabSpecsButton">Thông số kỹ thuật</button>
+        <button type="button" role="tab" aria-selected="false" aria-controls="tabReviews" id="tabReviewsButton">Đánh giá &amp; nhận xét</button>
+      </div>
+      <section class="tab-panel" id="tabSpecs" role="tabpanel" aria-labelledby="tabSpecsButton">
+        <div class="panel"><h3 style="margin-bottom:10px;font:600 14px 'Be Vietnam Pro',Arial,sans-serif">Mô tả &amp; quy cách</h3><p class="muted small" id="technicalDescription"></p><div class="table-wrap"><table><tbody id="specTable"></tbody></table></div></div>
+      </section>
+      <section class="tab-panel" id="tabReviews" role="tabpanel" aria-labelledby="tabReviewsButton" hidden>
+        <div class="review-list">
+          <article class="review-card"><div class="stars">★★★★★ <span class="muted small">5.0</span></div><p class="small" style="margin:5px 0">“Kích thước hộp chuẩn, màu in lên đẹp. Xưởng tư vấn kỹ phần ép kim.”</p><div class="pill-row"><img src="img/packaging-box.jpg" alt="Ảnh hộp giấy thực tế" style="width:60px;height:48px;object-fit:cover;border-radius:6px"><span class="muted small">Minh Anh · Chủ shop mỹ phẩm · Đã mua</span></div></article>
+          <article class="review-card"><div class="stars">★★★★★ <span class="muted small">4.8</span></div><p class="small" style="margin:5px 0">“Đã đặt lại nhiều lần. Mẫu xem trước giúp chốt thông số nhanh hơn.”</p><div class="pill-row"><img src="img/packaging-hero.jpg" alt="Ảnh bao bì thực tế" style="width:60px;height:48px;object-fit:cover;border-radius:6px"><span class="muted small">Quang Nam · Thương hiệu F&amp;B · Đã mua</span></div></article>
+        </div>
+      </section>
+    </section>
+    <section class="section" style="border-top:1px solid var(--line)">
+      <div class="section-head"><div><h2>Sản phẩm thường mua cùng</h2><p>Kết hợp bao bì để hoàn thiện trải nghiệm đóng gói.</p></div></div>
+      <div class="related-grid" id="relatedProducts"></div>
+    </section>
+  </main>
+  <div id="siteFooter"></div><div id="aiWidget"></div>
+  <script src="js/store.js"></script><script src="js/app.js"></script>
+  <script>
+    (function(){
+      const store=window.EPackStore,ui=window.EPackUI;
+      const params=new URLSearchParams(location.search);
+      const $=id=>document.getElementById(id);
+      let product=store.getProduct(params.get('id'));
+      if(!product||product.active===false)product=store.getProducts().find(item=>item.active!==false)||store.getProducts()[0];
+      let logoData='',logoName='';
+      if(!product){document.querySelector('main').innerHTML='<div class="empty-state">Hiện chưa có mẫu bao bì nào được đăng bán. <a class="link-green" href="category.html">Quay lại thư viện</a></div>';return;}
+      store.recordViewed(product.id);
+      $('productImage').src=product.image;$('productImage').alt=product.name;
+      $('productCategory').textContent=product.categoryName;
+      $('productName').textContent=product.name;
+      $('productRating').textContent=`★ ${product.rating}`;
+      $('reviewCount').textContent=`${product.reviews} đánh giá`;
+      $('productDescription').textContent=product.description;
+      $('technicalDescription').textContent=`${product.description} Kiểu dáng ${product.style.toLocaleLowerCase('vi')}, phù hợp cho ${product.useCases.toLocaleLowerCase('vi')}. Có thể tùy chỉnh kích thước, chất liệu và gia công theo nhu cầu.`;
+      $('discountPill').textContent=`-${product.discount}% ưu đãi`;
+      $('soldPill').textContent=`${product.sold.toLocaleString('vi-VN')} đã bán`;
+      const defaults=product.dimensions;
+      $('length').value=defaults[0];$('width').value=defaults[1];$('height').value=defaults[2];
+      const available=['Kraft','Ivory','Couche','Carton sóng','Decal nhựa'];
+      $('material').value=available.includes(product.material)?product.material:available[0];
+      $('finish').value=['Cán mờ','Cán bóng','Ép kim','Phủ UV'].includes(product.finish)?product.finish:'Cán mờ';
+
+      function currentConfig(){
+        return {
+          dimensions:[$('length').value,$('width').value,$('height').value].map((value,index)=>Math.max(index===2?1:10,Number(value)||defaults[index])),
+          material:$('material').value,finish:$('finish').value,quantity:Number($('quantity').value),
+          logoName,logoData
+        };
+      }
+      function updatePrice(){
+        const config=currentConfig();
+        const result=store.pricing({productId:product.id,quantity:config.quantity,config});
+        $('unitPrice').textContent=`${ui.money(result.unit)}`;
+        $('totalPrice').textContent=ui.money(result.total);
+        $('unitEstimate').textContent=`${config.quantity.toLocaleString('vi-VN')} sản phẩm · ${ui.money(result.unit)} / sản phẩm`;
+      }
+      ['length','width','height','material','quantity','finish'].forEach(id=>$(id).addEventListener('input',updatePrice));
+      $('addToCart').addEventListener('click',()=>{
+        const config=currentConfig();
+        store.addToCart(product.id,config);
+        store.saveDesign({productId:product.id,name:product.name,config:{...config,logoData:''}});
+        ui.toast('Đã thêm mẫu và thông số vào giỏ hàng.');
+      });
+      $('requestQuote').addEventListener('click',()=>{
+        const config=currentConfig();
+        const item={id:`quote-${Date.now()}`,productId:product.id,quantity:config.quantity,config:{...config,logoData:''}};
+        const profile=store.getProfile();
+        const total=store.pricing(item).total;
+        const order=store.addOrder({customer:profile.name||'Khách hàng E-PACK',contact:profile.email||profile.phone||'',status:'Chờ báo giá',total,items:[item]});
+        store.saveDesign({productId:product.id,name:product.name,config:{...config,logoData:''}});
+        ui.toast(`Đã tạo yêu cầu ${order.id}. Theo dõi trong tài khoản của bạn.`);
+      });
+      function previewFile(file){
+        if(!file)return;
+        const previewable=file.type==='image/png'||file.type==='image/svg+xml'||/\.svg$/i.test(file.name);
+        logoName=file.name;
+        $('logoFileName').textContent=previewable?`Đã tải: ${file.name}`:`Đã chọn: ${file.name} · Chuyển PNG/SVG để xem trước`;
+        $('logoPreview').hidden=true;logoData='';
+        if(!previewable)return;
+        if(file.size>250000){$('logoFileName').textContent='Logo lớn hơn 250 KB, vui lòng tối ưu file trước khi tải.';logoName='';return;}
+        const reader=new FileReader();
+        reader.onerror=()=>ui.toast('Không thể đọc file logo này.',true);
+        reader.onload=()=>{
+          logoData=String(reader.result);
+          $('logoPreview').src=logoData;$('logoPreview').hidden=false;
+          store.saveLogo({name:logoName,productId:product.id,data:logoData});
+        };
+        reader.readAsDataURL(file);
+      }
+      $('logoInput').addEventListener('change',event=>previewFile(event.target.files[0]));
+      const upload=$('uploadArea');
+      upload.addEventListener('dragover',event=>{event.preventDefault();upload.style.background='var(--mint)';});
+      upload.addEventListener('dragleave',()=>upload.style.background='');
+      upload.addEventListener('drop',event=>{event.preventDefault();upload.style.background='';previewFile(event.dataTransfer.files[0]);});
+
+      const tabButtons=[$('tabSpecsButton'),$('tabReviewsButton')];
+      tabButtons.forEach(button=>button.addEventListener('click',()=>{
+        tabButtons.forEach(tab=>tab.setAttribute('aria-selected',String(tab===button)));
+        $('tabSpecs').hidden=button.id!=='tabSpecsButton';$('tabReviews').hidden=button.id!=='tabReviewsButton';
+      }));
+      const specs=[['Danh mục',product.categoryName],['Kiểu dáng',product.style],['Chất liệu tham khảo',product.material],['Gia công tham khảo',product.finish],['Định lượng',`${product.gsm} gsm`],['Kích thước mẫu',`${defaults.join(' × ')} mm`]];
+      $('specTable').innerHTML=specs.map(([label,value])=>`<tr><th>${ui.escape(label)}</th><td>${ui.escape(value)}</td></tr>`).join('');
+      const relatedIds=product.category==='box'?['bag-2','label-4','label-1']:product.category==='bag'?['box-1','label-4','box-2']:product.category==='tube'?['label-1','bag-2','box-1']:['box-1','bag-2','tube-1'];
+      const related=relatedIds.map(id=>store.getProduct(id)).filter(item=>item&&item.active!==false&&item.id!==product.id);
+      $('relatedProducts').innerHTML=related.map(item=>ui.productCard(item)).join('')||'<div class="empty-state">Chưa có gợi ý sản phẩm liên quan.</div>';
+      updatePrice();
+      if(params.get('studio')==='1'){$('length').focus();}
+      window.addEventListener('epack:store-change',event=>{if(event.detail&&event.detail.key==='products'){product=store.getProduct(product.id)||store.getProducts()[0];}});
+    })();
+  </script>
+</body>
+</html>
