@@ -243,11 +243,15 @@
   function saveProfile(profile) { return write('profile',profile); }
   function saveOrders(orders) { return write('orders',orders); }
   function saveVouchers(vouchers) { return write('vouchers',vouchers); }
+  function getDemoSession() { return read('demoSession',null); }
+  function saveDemoSession(session) { return write('demoSession',session); }
+  function clearDemoSession() { return write('demoSession',null); }
 
   window.EPackStore = {
     getCategories,getProducts,getProduct,saveProducts,getCart,addToCart,updateCartItem,removeCartItem,clearCart,
     pricing,subtotal,applyVoucher,checkout,addOrder,getWishlist,toggleWishlist,getViewed,recordViewed,
-    getOrders,saveOrders,getVouchers,saveVouchers,saveLogo,getLogos,getDesigns,saveDesign,getProfile:()=>read('profile',{}),saveProfile
+    getOrders,saveOrders,getVouchers,saveVouchers,saveLogo,getLogos,getDesigns,saveDesign,getProfile:()=>read('profile',{}),saveProfile,
+    getDemoSession,saveDemoSession,clearDemoSession
   };
 
   window.addEventListener('storage',event=>{

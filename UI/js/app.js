@@ -23,13 +23,13 @@
       <nav class="site-nav" aria-label="Điều hướng chính">
         <a class="brand" href="index.html"><span class="brand-mark" aria-hidden="true">E</span>E-PACK</a>
         <div class="nav-links">
-          <a href="category.html">Tìm bao bì</a><a href="index.html#flash-sale">Ưu đãi</a>
+          <a href="category.html">Tìm bao bì</a><a href="product-detail.html?id=box-1&amp;studio=1">Thiết kế từ đầu</a><a href="index.html#flash-sale">Ưu đãi</a>
           <a href="account.html">Đơn hàng</a><a href="admin.html">Quản trị</a>
         </div>
         <div class="nav-actions">
           <a class="btn btn-outline btn-small desktop-link" href="category.html">Khám phá mẫu</a>
           <a class="cart-link" href="checkout.html" aria-label="Giỏ hàng">🛒<span class="cart-count" data-cart-count>0</span></a>
-          <a class="btn btn-primary btn-small" href="account.html">Tài khoản</a>
+          <div class="account-control" id="accountControl"></div>
         </div>
       </nav>`;
     if (footer) footer.innerHTML = `
@@ -56,6 +56,94 @@
       document.body.append(region);
     }
     updateCartCount();
+    mountAccountDialog();
+    renderAccountControl();
+  }
+
+  const demoAccounts = {
+    buyer:{email:'brand.demo@epack.vn',password:'Epack@2026',name:'Cà Phê Mộc',icon:'👤',links:[['Mẫu thiết kế đã lưu (3)','account.html#designs'],['Yêu cầu báo giá (2)','account.html#orders'],['Giỏ hàng bao bì','checkout.html']]},
+    supplier:{email:'xuongin.saigon@epack.vn',password:'Supplier@2026',name:'Xưởng In Tân Bình',icon:'🏭',links:[['Yêu cầu báo giá mới (5)','admin.html'],['Năng lực & Máy móc xưởng','admin.html'],['Báo giá đã gửi','admin.html']]}
+  };
+
+  function renderAccountControl() {
+    const control = document.getElementById('accountControl');
+    if (!control) return;
+    const session = store.getDemoSession();
+    const account = session && demoAccounts[session.role];
+    if (!account) {
+      control.innerHTML = '<button class="btn btn-primary btn-small" id="openLogin" type="button">Tài khoản</button>';
+      return;
+    }
+    control.innerHTML = `
+      <details class="user-menu">
+        <summary>${account.icon} ${escape(account.name)} ▾</summary>
+        <div class="user-menu-panel">
+          ${account.links.map(([label,href])=>`<a href="${href}">${escape(label)}</a>`).join('')}
+          <button type="button" id="logoutButton">Đăng xuất</button>
+        </div>
+      </details>`;
+  }
+
+  function mountAccountDialog() {
+    if (document.getElementById('loginDialog')) return;
+    const dialog = document.createElement('dialog');
+    dialog.className = 'modal login-modal';
+    dialog.id = 'loginDialog';
+    dialog.setAttribute('aria-labelledby','loginTitle');
+    dialog.innerHTML = `
+      <header class="modal-head"><h2 id="loginTitle">Đăng nhập E-PACK</h2><button class="icon-button" id="closeLogin" type="button" aria-label="Đóng">✕</button></header>
+      <div class="modal-body">
+        <div class="login-tabs" role="tablist" aria-label="Chọn vai trò">
+          <button type="button" role="tab" id="buyerTab" aria-selected="true">Khách đặt bao bì</button>
+          <button type="button" role="tab" id="supplierTab" aria-selected="false">Xưởng đối tác</button>
+        </div>
+        <form class="form-stack" id="loginForm">
+          <label class="field"><span>Email</span><input id="loginEmail" type="email" autocomplete="username" required></label>
+          <label class="field"><span>Mật khẩu</span><input id="loginPassword" type="password" autocomplete="current-password" required></label>
+          <p class="muted small" id="loginError" role="alert" hidden></p>
+          <button class="btn btn-primary" type="submit">Đăng nhập</button>
+          <p class="muted small" style="margin:0">Tài khoản demo được điền sẵn để bạn trải nghiệm.</p>
+        </form>
+      </div>`;
+    document.body.append(dialog);
+    let role = 'buyer';
+    const updateRole = nextRole => {
+      role = nextRole;
+      const account = demoAccounts[role];
+      document.getElementById('buyerTab').setAttribute('aria-selected',String(role==='buyer'));
+      document.getElementById('supplierTab').setAttribute('aria-selected',String(role==='supplier'));
+      document.getElementById('loginEmail').value = account.email;
+      document.getElementById('loginPassword').value = account.password;
+      document.getElementById('loginError').hidden = true;
+    };
+    document.getElementById('buyerTab').addEventListener('click',()=>updateRole('buyer'));
+    document.getElementById('supplierTab').addEventListener('click',()=>updateRole('supplier'));
+    document.getElementById('closeLogin').addEventListener('click',()=>dialog.close());
+    document.getElementById('loginForm').addEventListener('submit',event=>{
+      event.preventDefault();
+      const account = demoAccounts[role];
+      if (document.getElementById('loginEmail').value.trim()!==account.email || document.getElementById('loginPassword').value!==account.password) {
+        const error=document.getElementById('loginError');
+        error.textContent='Email hoặc mật khẩu demo chưa chính xác.';
+        error.hidden=false;
+        return;
+      }
+      store.saveDemoSession({role});
+      renderAccountControl();
+      dialog.close();
+      toast(`Đăng nhập thành công với vai trò ${account.name}.`);
+    });
+    document.getElementById('accountControl')?.addEventListener('click',event=>{
+      if (event.target.closest('#openLogin')) {
+        updateRole('buyer');
+        dialog.showModal();
+      }
+      if (event.target.closest('#logoutButton')) {
+        store.clearDemoSession();
+        renderAccountControl();
+        toast('Bạn đã đăng xuất.');
+      }
+    });
   }
 
   function productCard(product) {
