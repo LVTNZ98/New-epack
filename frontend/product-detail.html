@@ -81,8 +81,19 @@
       <div class="related-grid" id="relatedProducts"></div>
     </section>
   </main>
+  <dialog class="modal login-modal" id="rfqDialog" aria-labelledby="rfqDialogTitle">
+    <form id="rfqForm">
+      <div class="modal-head"><h2 id="rfqDialogTitle">Gửi yêu cầu báo giá</h2><button class="icon-button" id="closeRfqDialog" type="button" aria-label="Đóng">✕</button></div>
+      <div class="modal-body form-stack">
+        <p class="muted small" id="rfqSummary"></p>
+        <label class="field"><span>Ngày cần nhận hàng</span><input id="rfqNeededBy" type="date" required></label>
+        <label class="field"><span>Ghi chú cho xưởng</span><textarea id="rfqNotes" placeholder="Yêu cầu thêm về in ấn, đóng gói hoặc giao hàng..."></textarea></label>
+        <button class="btn btn-primary" type="submit">Xác nhận gửi yêu cầu</button>
+      </div>
+    </form>
+  </dialog>
   <div id="siteFooter"></div><div id="aiWidget"></div>
-  <script src="js/store.js"></script><script src="js/app.js"></script><script src="js/preview3d.js"></script>
+  <script src="js/store.js"></script><script src="js/app.js"></script><script src="js/apiService.js"></script><script src="js/preview3d.js"></script>
   <script>
     (function(){
       const store=window.EPackStore,ui=window.EPackUI;
@@ -309,14 +320,36 @@
         store.saveDesign({productId:product.id,name:product.name,config:{...config,logoData:''}});
         ui.toast('Đã thêm mẫu và thông số vào giỏ hàng.');
       });
+      const rfqDialog=$('rfqDialog');
+      $('rfqNeededBy').min=new Date().toISOString().slice(0,10);
+      $('closeRfqDialog').addEventListener('click',()=>rfqDialog.close());
       $('requestQuote').addEventListener('click',()=>{
         const config=currentConfig();
-        const item={id:`quote-${Date.now()}`,productId:product.id,quantity:config.quantity,config:{...config,logoData:''}};
-        const profile=store.getProfile();
-        const total=store.pricing(item).total;
-        const order=store.addOrder({customer:profile.name||'Khách hàng E-PACK',contact:profile.email||profile.phone||'',status:'Chờ báo giá',total,items:[item]});
-        store.saveDesign({productId:product.id,name:product.name,config:{...config,logoData:''}});
-        ui.toast(`Đã tạo yêu cầu ${order.id}. Theo dõi trong tài khoản của bạn.`);
+        $('rfqSummary').textContent=`${product.name} · ${config.dimensions.join(' × ')} mm · ${config.material} · ${config.quantity.toLocaleString('vi-VN')} sản phẩm`;
+        $('rfqNeededBy').value='';
+        $('rfqNotes').value='';
+        rfqDialog.showModal();
+      });
+      $('rfqForm').addEventListener('submit',async event=>{
+        event.preventDefault();
+        const config=currentConfig();
+        try{
+          const rfq=await window.EPackApiService.createRfq({
+            productId:product.id,
+            productName:product.name,
+            dimensions:{length:config.dimensions[0],width:config.dimensions[1],height:config.dimensions[2]},
+            material:config.material,
+            finish:config.finish,
+            quantity:config.quantity,
+            neededBy:$('rfqNeededBy').value,
+            notes:$('rfqNotes').value.trim()
+          });
+          store.saveDesign({productId:product.id,name:product.name,config:{...config,logoData:''}});
+          rfqDialog.close();
+          ui.toast(`Đã gửi yêu cầu ${rfq.id}. Theo dõi trong Dashboard khách hàng.`);
+        }catch(error){
+          ui.toast(error.message,true);
+        }
       });
       function previewFile(file){
         if(!file)return;

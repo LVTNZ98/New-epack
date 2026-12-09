@@ -1,0 +1,14 @@
+js/config.js
+frontend/js/config.js
+.env
+.env.*
+!.env.example
+appsettings.Development.json
+**/appsettings.Development.json
+backend/bin/
+backend/obj/
+.vs/
+**/bin/
+**/obj/
+# Bỏ qua toàn bộ thư mục tài liệu nội bộ
+docs/

@@ -28,7 +28,7 @@ jobs:
       - name: Upload static E-PACK site
         uses: actions/upload-pages-artifact@v3
         with:
-          path: ./UI
+          path: ./frontend
 
   deploy:
     environment:

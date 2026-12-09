@@ -51,3 +51,10 @@ flowchart TD
 
 - Giá ở bước 6 chỉ là giá tham khảo; giá chính thức do nhà cung cấp gửi ở bước 8.
 - Thanh toán trực tuyến (Escrow), theo dõi vận chuyển và tạo khuôn bế tự động (F10) thuộc giai đoạn mở rộng, nằm sau bước 9.
+
+## 6. Luồng demo trên website
+
+- `frontend/js/apiService.js` là lớp dữ liệu nghiệp vụ lai: RFQ có thể gửi/lấy qua ASP.NET Mock API khi `ENABLE_REAL_RFQ_API` bật, còn khi tắt hoặc API lỗi sẽ dùng `localStorage`. Báo giá, chốt xưởng, đơn hàng và hồ sơ xưởng hiện vẫn mock trong trình duyệt.
+- Khách hàng gửi yêu cầu từ trang cấu hình, so sánh báo giá và chốt xưởng tại `frontend/buyer-dashboard.html`; xưởng gửi báo giá và cập nhật tiến độ tại `frontend/supplier-dashboard.html`.
+- Khi khách chấp nhận báo giá, hệ thống tạo đơn mới ở trạng thái `Confirmed`. Xưởng cập nhật tuần tự `InProduction` → `Shipping` → `Completed`; thay đổi được đồng bộ qua sự kiện `storage` giữa các tab trình duyệt.
+- Đây là adapter mock phía trình duyệt để thay bằng các endpoint ASP.NET Core sau này; không thay thế xác thực hoặc lưu trữ phía máy chủ.

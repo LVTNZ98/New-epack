@@ -18,7 +18,7 @@ Tổng hợp tài liệu của các thành viên thành bản đặc tả yêu c
 
 
 
-> Tôi đang tổng hợp tài liệu đặc tả yêu cầu cho dự án website thương mại điện tử B2B E-Pack (bao bì và in ấn theo yêu cầu). Dựa trên các tài liệu hiện có của nhóm gồm: readme.md.md (tổng quan và mô hình kinh doanh), user-roles.md (4 vai trò và 10 chức năng F01–F10), business-workflow.md (quy trình 9 bước), competitor_analysis_e_pack.md (bảng chốt phạm vi MVP), Project Plan (7 thành viên và 5 rủi ro) và Github_Issue.md (tiêu chí hoàn thành), hãy lập bản nháp REQUIREMENTS.md theo đúng 6 phần: 1. Mục tiêu dự án, 2. Phạm vi (Trong phạm vi / Ngoài phạm vi), 3. Người dùng, 4. Yêu cầu chức năng (đủ 6 cột: Mã, Tên chức năng, Mô tả, Người sử dụng, Mức độ ưu tiên, Tiêu chí nghiệm thu), 5. Yêu cầu phi chức năng, 6. Giới hạn và giả định.
+> Tôi đang tổng hợp tài liệu đặc tả yêu cầu cho dự án website thương mại điện tử B2B E-Pack (bao bì và in ấn theo yêu cầu). Dựa trên các tài liệu hiện có của nhóm gồm: readme.md (tổng quan và mô hình kinh doanh), user-roles.md (4 vai trò và 10 chức năng F01–F10), business-workflow.md (quy trình 9 bước), competitor_analysis_e_pack.md (bảng chốt phạm vi MVP), Project Plan (7 thành viên và 5 rủi ro) và Github_Issue.md (tiêu chí hoàn thành), hãy lập bản nháp REQUIREMENTS.md theo đúng 6 phần: 1. Mục tiêu dự án, 2. Phạm vi (Trong phạm vi / Ngoài phạm vi), 3. Người dùng, 4. Yêu cầu chức năng (đủ 6 cột: Mã, Tên chức năng, Mô tả, Người sử dụng, Mức độ ưu tiên, Tiêu chí nghiệm thu), 5. Yêu cầu phi chức năng, 6. Giới hạn và giả định.
 
 ### Kết quả đề xuất
 

@@ -24,7 +24,7 @@
         <a class="brand" href="index.html"><span class="brand-mark" aria-hidden="true">E</span>E-PACK</a>
         <div class="nav-links">
           <a href="category.html">Tìm bao bì</a><a href="product-detail.html?id=box-1&amp;studio=1">Thiết kế từ đầu</a><a href="index.html#flash-sale">Ưu đãi</a>
-          <a href="account.html">Đơn hàng</a><a href="admin.html">Quản trị</a>
+          <a href="account.html" id="roleDashboardLink">Đơn hàng</a><a href="admin.html">Quản trị</a>
         </div>
         <div class="nav-actions">
           <a class="btn btn-outline btn-small desktop-link" href="category.html">Khám phá mẫu</a>
@@ -40,14 +40,20 @@
       </div>`;
     const widget = document.getElementById('aiWidget');
     if (widget) widget.innerHTML = `
-      <button class="chat-launcher" id="chatLauncher" type="button" aria-label="Mở trợ lý E-PACK AI" aria-expanded="false" aria-controls="chatPanel">
-        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a8 8 0 0 0-8 8v4a2 2 0 0 0 2 2h2v-6H6a6 6 0 0 1 12 0h-2v6h2a2 2 0 0 0 2-2v-4a8 8 0 0 0-8-8Z"></path><path d="M9 20h6"></path><circle cx="9" cy="12" r=".7" fill="currentColor"></circle><circle cx="15" cy="12" r=".7" fill="currentColor"></circle></svg>
+      <button class="chat-launcher" id="chatLauncher" type="button" aria-label="Mở trợ lý tư vấn bao bì" aria-expanded="false" aria-controls="chatPanel">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5H5l1.8-3.1A7.5 7.5 0 1 1 20 11.5Z"></path><path d="M8.5 11.5h.01M12.5 11.5h.01M16.5 11.5h.01"></path></svg>
+        <span>Tư vấn bao bì</span>
       </button>
-      <section class="chat-panel" id="chatPanel" aria-label="Trợ lý E-PACK AI" hidden>
-        <header class="chat-head"><div><b>Trợ lý E-PACK AI</b><span>Tư vấn kích thước &amp; báo giá</span></div><button class="icon-button" id="closeChat" type="button" aria-label="Đóng trò chuyện">✕</button></header>
-        <div class="chat-messages" id="chatMessages" aria-live="polite"><div class="chat-message">Xin chào! Bạn đang cần chọn mẫu bao bì cho sản phẩm nào?</div></div>
-        <div class="chat-prompts"><button type="button">Tư vấn hộp mỹ phẩm</button><button type="button">So sánh giấy Kraft và Ivory</button><button type="button">Cách tải logo lên</button></div>
-        <form class="chat-form" id="chatForm"><input id="chatInput" autocomplete="off" placeholder="Nhập câu hỏi..." aria-label="Tin nhắn"><button type="submit" aria-label="Gửi tin nhắn">➤</button></form>
+      <section class="chat-panel" id="chatPanel" role="dialog" aria-label="Trợ lý bao bì E-PACK" aria-modal="false" hidden>
+        <header class="chat-head">
+          <div class="chat-brand"><span class="chat-brand-icon" aria-hidden="true">E</span><div><b>Trợ lý bao bì E-PACK</b><span class="chat-presence"><i></i> Online</span></div></div>
+          <button class="icon-button chat-minimize" id="closeChat" type="button" aria-label="Thu nhỏ trò chuyện">−</button>
+        </header>
+        <div class="chat-messages" id="chatMessages" aria-live="polite" aria-relevant="additions text">
+          <article class="chat-message-row assistant"><span class="chat-avatar" aria-hidden="true">E</span><div class="chat-message-content"><div class="chat-message">Xin chào! Mình có thể tư vấn chất liệu, thiết kế và báo giá bao bì E-PACK.</div></div></article>
+        </div>
+        <div class="chat-prompts" aria-label="Gợi ý câu hỏi nhanh"><button type="button">Mã giảm giá</button><button type="button">Tư vấn chất liệu</button><button type="button">Cách nhận báo giá</button></div>
+        <form class="chat-form" id="chatForm"><label class="sr-only" for="chatInput">Nhập câu hỏi</label><input id="chatInput" autocomplete="off" placeholder="Nhập câu hỏi..." aria-label="Tin nhắn"><button type="submit" aria-label="Gửi tin nhắn">➤</button></form>
       </section>`;
     if (!document.querySelector('.toast-region')) {
       const region = document.createElement('div');
@@ -61,8 +67,8 @@
   }
 
   const demoAccounts = {
-    buyer:{email:'brand.demo@epack.vn',password:'Epack@2026',name:'Cà Phê Mộc',icon:'👤',links:[['Mẫu thiết kế đã lưu (3)','account.html#designs'],['Yêu cầu báo giá (2)','account.html#orders'],['Giỏ hàng bao bì','checkout.html']]},
-    supplier:{email:'xuongin.saigon@epack.vn',password:'Supplier@2026',name:'Xưởng In Tân Bình',icon:'🏭',links:[['Yêu cầu báo giá mới (5)','admin.html'],['Năng lực & Máy móc xưởng','admin.html'],['Báo giá đã gửi','admin.html']]}
+    buyer:{email:'brand.demo@epack.vn',password:'Epack@2026',name:'Cà Phê Mộc',icon:'👤',dashboard:'buyer-dashboard.html',links:[['Yêu cầu báo giá','buyer-dashboard.html#rfqs'],['Đơn hàng của tôi','buyer-dashboard.html#orders'],['Mẫu thiết kế đã lưu','buyer-dashboard.html#designs'],['Giỏ hàng bao bì','checkout.html']]},
+    supplier:{email:'xuongin.saigon@epack.vn',password:'Supplier@2026',name:'Xưởng In Tân Bình',icon:'🏭',dashboard:'supplier-dashboard.html',links:[['Sàn yêu cầu báo giá mới','supplier-dashboard.html#rfqs'],['Đơn hàng trúng thầu','supplier-dashboard.html#orders'],['Hồ sơ năng lực xưởng','supplier-dashboard.html#profile']]}
   };
 
   function renderAccountControl() {
@@ -71,14 +77,19 @@
     const session = store.getDemoSession();
     const account = session && demoAccounts[session.role];
     if (!account) {
+      const dashboardLink = document.getElementById('roleDashboardLink');
+      if (dashboardLink) { dashboardLink.href = 'account.html'; dashboardLink.textContent = 'Đơn hàng'; }
       control.innerHTML = '<button class="btn btn-primary btn-small" id="openLogin" type="button">Tài khoản</button>';
       return;
     }
+    const dashboardLink = document.getElementById('roleDashboardLink');
+    if (dashboardLink) { dashboardLink.href = account.dashboard; dashboardLink.textContent = session.role === 'buyer' ? 'Dashboard khách hàng' : 'Dashboard xưởng'; }
     control.innerHTML = `
       <details class="user-menu">
         <summary>${account.icon} ${escape(account.name)} ▾</summary>
         <div class="user-menu-panel">
           ${account.links.map(([label,href])=>`<a href="${href}">${escape(label)}</a>`).join('')}
+          <button type="button" id="switchDemoAccount">Chuyển tài khoản demo</button>
           <button type="button" id="logoutButton">Đăng xuất</button>
         </div>
       </details>`;
@@ -138,6 +149,11 @@
         updateRole('buyer');
         dialog.showModal();
       }
+      if (event.target.closest('#switchDemoAccount')) {
+        const session = store.getDemoSession();
+        updateRole(session?.role === 'supplier' ? 'supplier' : 'buyer');
+        dialog.showModal();
+      }
       if (event.target.closest('#logoutButton')) {
         store.clearDemoSession();
         renderAccountControl();
@@ -177,45 +193,126 @@
     window.setTimeout(() => item.remove(),3600);
   }
 
-  function botAnswer(input) {
-    const text = input.toLocaleLowerCase('vi');
-    if (text.includes('kraft') || text.includes('ivory')) return 'Kraft có màu nâu tự nhiên, phù hợp phong cách mộc và thực phẩm khô. Ivory trắng mịn, lên màu sắc nét, thường dùng cho mỹ phẩm và hộp quà.';
-    if (text.includes('logo') || text.includes('tải')) return 'Mở mẫu bao bì, chọn “Tải logo thương hiệu lên” rồi chọn PNG hoặc SVG để xem trước. File AI cần chuyển sang PNG/SVG để hiển thị trực tiếp trên trình duyệt.';
-    if (text.includes('mỹ phẩm') || text.includes('kích thước') || text.includes('hộp')) return 'Bạn có thể bắt đầu với hộp nắp gài, đo sản phẩm và chừa khoảng 3–5 mm mỗi chiều. Hãy mở mẫu để thử kích thước, chất liệu và xem giá dự kiến.';
-    if (text.includes('giá') || text.includes('báo giá')) return 'Giá thay đổi theo kích thước, chất liệu, số lượng và hoàn thiện. Mở chi tiết một mẫu để xem giá ước tính rồi gửi yêu cầu báo giá cho xưởng.';
-    return 'E-PACK có Hộp giấy, Túi giấy, Tube giấy và Nhãn in. Hãy cho mình biết loại sản phẩm, kích thước gần đúng và số lượng để được tư vấn.';
-  }
-
   function initChat() {
     const launcher = document.getElementById('chatLauncher');
     const panel = document.getElementById('chatPanel');
     if (!launcher || !panel) return;
+    const messages = document.getElementById('chatMessages');
+    const form = document.getElementById('chatForm');
+    const input = document.getElementById('chatInput');
+    const submit = form.querySelector('button[type="submit"]');
+    const history = [];
+    let servicePromise;
+    let sending = false;
+    const actions = [
+      {label:'🎨 Thiết kế từ đầu',href:'product-detail.html?id=box-1&studio=1'},
+      {label:'📋 Xem mẫu nổi bật',href:'category.html'}
+    ];
+    const loadScript = src => new Promise((resolve,reject) => {
+      const script = document.createElement('script');
+      script.src = src;
+      script.async = true;
+      script.onload = resolve;
+      script.onerror = () => reject(new Error(`Không tải được ${src}.`));
+      document.head.append(script);
+    });
+    const getChatService = () => {
+      if (!servicePromise) {
+        servicePromise = (async() => {
+          if (!window.EPackApiService) await loadScript('js/apiService.js');
+          if (!window.EPackChatService) await loadScript('js/chatService.js');
+          if (!window.EPackChatService?.sendMessage) throw new Error('Chat service chưa sẵn sàng.');
+          return window.EPackChatService;
+        })().catch(error => {
+          servicePromise = null;
+          throw error;
+        });
+      }
+      return servicePromise;
+    };
     const toggle = open => {
       const shouldOpen = typeof open === 'boolean' ? open : panel.hidden;
       panel.hidden = !shouldOpen;
       launcher.setAttribute('aria-expanded',String(shouldOpen));
-      if (shouldOpen) document.getElementById('chatInput').focus();
+      if (shouldOpen) input.focus();
     };
-    const addMessage = (text,sender) => {
-      const message = document.createElement('div');
-      message.className = `chat-message${sender==='user'?' user':''}`;
-      message.textContent = text;
-      document.getElementById('chatMessages').append(message);
-      document.getElementById('chatMessages').scrollTop = document.getElementById('chatMessages').scrollHeight;
+    const addMessage = (text,sender,messageActions=[]) => {
+      const row = document.createElement('article');
+      row.className = `chat-message-row ${sender}`;
+      if (sender === 'assistant') {
+        const avatar = document.createElement('span');
+        avatar.className = 'chat-avatar';
+        avatar.setAttribute('aria-hidden','true');
+        avatar.textContent = 'E';
+        row.append(avatar);
+      }
+      const content = document.createElement('div');
+      content.className = 'chat-message-content';
+      const bubble = document.createElement('div');
+      bubble.className = `chat-message${sender==='user'?' user':''}`;
+      bubble.textContent = text;
+      content.append(bubble);
+      if (sender === 'assistant' && messageActions.length) {
+        const actionList = document.createElement('div');
+        actionList.className = 'chat-actions';
+        messageActions.forEach(action => {
+          const link = document.createElement('a');
+          link.href = action.href;
+          link.className = 'chat-action-chip';
+          link.textContent = action.label;
+          actionList.append(link);
+        });
+        content.append(actionList);
+      }
+      row.append(content);
+      messages.append(row);
+      messages.scrollTop = messages.scrollHeight;
+      return row;
     };
-    const send = text => {
+    const addTyping = () => {
+      const row = document.createElement('article');
+      row.className = 'chat-message-row assistant chat-typing';
+      row.setAttribute('role','status');
+      row.setAttribute('aria-label','Trợ lý đang nhập');
+      row.innerHTML = '<span class="chat-avatar" aria-hidden="true">E</span><div class="chat-message"><i></i><i></i><i></i></div>';
+      messages.append(row);
+      messages.scrollTop = messages.scrollHeight;
+      return row;
+    };
+    const send = async text => {
       const question = text.trim();
-      if (!question) return;
+      if (!question || sending) return;
+      sending = true;
+      input.value = '';
+      input.disabled = true;
+      submit.disabled = true;
       addMessage(question,'user');
-      document.getElementById('chatInput').value = '';
-      window.setTimeout(() => addMessage(botAnswer(question),'assistant'),300);
+      history.push({role:'user',text:question});
+      const typing = addTyping();
+      try {
+        const service = await getChatService();
+        const response = await service.sendMessage(question,history.slice(0,-1));
+        typing.remove();
+        addMessage(response.reply,'assistant',response.actions || []);
+        history.push({role:'assistant',text:response.reply});
+        history.splice(0,Math.max(0,history.length-4));
+      } catch (error) {
+        console.error('E-PACK: Không thể tải hoặc gọi trợ lý bao bì.',error);
+        typing.remove();
+        addMessage('Mình có thể tư vấn bao bì E-PACK. Hiện chưa kết nối được trợ lý; hãy xem mẫu hoặc bắt đầu thiết kế rồi gửi yêu cầu báo giá cho xưởng.', 'assistant',actions);
+      } finally {
+        sending = false;
+        input.disabled = false;
+        submit.disabled = false;
+        input.focus();
+      }
     };
     launcher.addEventListener('click',() => toggle());
     document.getElementById('closeChat').addEventListener('click',() => toggle(false));
-    document.getElementById('chatForm').addEventListener('submit',event => {event.preventDefault();send(document.getElementById('chatInput').value);});
+    form.addEventListener('submit',event => {event.preventDefault();void send(input.value);});
     panel.querySelector('.chat-prompts').addEventListener('click',event => {
       const button = event.target.closest('button');
-      if (button) send(button.textContent);
+      if (button) void send(button.textContent);
     });
   }
 
@@ -245,6 +342,11 @@
       }
     });
     window.addEventListener('epack:storage-error',() => toast('Không thể đồng bộ localStorage; dữ liệu hiện chỉ lưu trong tab này.',true));
+    window.addEventListener('epack:integration-fallback',event => {
+      if (event.detail?.module === 'rfq') {
+        toast('Không kết nối được API RFQ; đang dùng dữ liệu mock trong trình duyệt.',true);
+      }
+    });
   }
 
   window.EPackUI = {escape,money,productCard,toast,categoryNames};
