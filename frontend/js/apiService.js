@@ -76,6 +76,63 @@
       }
     ]
   };
+  const adminDashboardData = {
+    kpis: {
+      monthlyRevenue: 48500000,
+      revenueChange: 12.5,
+      previousRevenue: 43100000,
+      newOrders: 12,
+      productionQuantity: 18500,
+      bestProduct: 'Hộp nắp gài Kraft',
+      bestProductQuantity: 8500,
+      pendingRfqs: 5
+    },
+    monthlyRevenue: [28, 32, 36, 39, 42, 8, 43, 47, 5, 50, 48, 47],
+    rfqs: [
+      { id: 'RFQ-2041', customer: 'Cà Phê Mộc', product: 'Hộp nắp gài Kraft', status: 'Chờ duyệt' },
+      { id: 'RFQ-2040', customer: 'Lành Studio', product: 'Túi giấy Ivory', status: 'Đang báo giá' },
+      { id: 'RFQ-2039', customer: 'Trà An Nhiên', product: 'Hộp quà 6 ngăn', status: 'Chờ duyệt' },
+      { id: 'RFQ-2038', customer: 'Mỹ phẩm Mộc', product: 'Hộp mỹ phẩm', status: 'Đã duyệt' },
+      { id: 'RFQ-2037', customer: 'Bếp Nhà Mình', product: 'Túi Kraft đáy đứng', status: 'Đang báo giá' }
+    ],
+    productionOrders: [
+      { id: 'EP-261208', date: '08/12/2026', customer: 'Cà Phê Mộc', product: 'Hộp nắp gài Kraft', specs: '12 × 8 × 5 cm · In 4 màu · Cán mờ', quantity: 3000, total: 12600000, status: 'Chờ duyệt file' },
+      { id: 'EP-261206', date: '06/12/2026', customer: 'Lành Studio', product: 'Túi giấy Ivory', specs: '20 × 10 × 25 cm · In 4 màu · Ép kim', quantity: 2000, total: 9800000, status: 'Kiểm tra CMYK' },
+      { id: 'EP-261204', date: '04/12/2026', customer: 'Trà An Nhiên', product: 'Hộp quà 6 ngăn', specs: '24 × 18 × 8 cm · In Offset · Cán mờ', quantity: 1500, total: 11250000, status: 'Đã duyệt file' },
+      { id: 'EP-261202', date: '02/12/2026', customer: 'Mỹ phẩm Mộc', product: 'Hộp mỹ phẩm', specs: '8 × 5 × 14 cm · In 4 màu · Phủ UV', quantity: 5000, total: 8750000, status: 'Đang sản xuất' },
+      { id: 'EP-261201', date: '01/12/2026', customer: 'Bếp Nhà Mình', product: 'Túi Kraft đáy đứng', specs: '16 × 9 × 22 cm · In 2 màu · Cán mờ', quantity: 2500, total: 6100000, status: 'Chờ duyệt file' }
+    ]
+  };
+
+  function getAdminDashboardData() {
+    const data = readData();
+    const approvedIds = new Set(Array.isArray(data.adminApprovedProductionOrderIds) ? data.adminApprovedProductionOrderIds : []);
+    return {
+      kpis: { ...adminDashboardData.kpis },
+      monthlyRevenue: adminDashboardData.monthlyRevenue.slice(),
+      rfqs: adminDashboardData.rfqs.map(rfq => ({ ...rfq })),
+      productionOrders: adminDashboardData.productionOrders.map(order => ({
+        ...order,
+        status: approvedIds.has(order.id) ? 'Đã duyệt file' : order.status
+      }))
+    };
+  }
+
+  function approveProductionOrders(orderIds) {
+    if (!Array.isArray(orderIds) || orderIds.length === 0) {
+      throw new Error('Hãy chọn ít nhất một đơn hàng để duyệt.');
+    }
+    const knownIds = new Set(adminDashboardData.productionOrders.map(order => order.id));
+    const validIds = orderIds.filter(id => knownIds.has(id));
+    if (validIds.length !== orderIds.length) {
+      throw new Error('Danh sách có mã đơn hàng không hợp lệ.');
+    }
+    const data = readData();
+    const approvedIds = Array.isArray(data.adminApprovedProductionOrderIds) ? data.adminApprovedProductionOrderIds : [];
+    data.adminApprovedProductionOrderIds = [...new Set([...approvedIds, ...validIds])];
+    writeData(data);
+    return getAdminDashboardData().productionOrders.filter(order => validIds.includes(order.id));
+  }
 
   async function getConfig() {
     if (!configPromise) {
@@ -394,6 +451,8 @@
     getSupplierProfile,
     saveSupplierProfile,
     sendChatMessage,
+    getAdminDashboardData,
+    approveProductionOrders,
     orderStatuses: ORDER_STATUSES.slice(),
     statusLabels: { ...STATUS_LABELS }
   };

@@ -21,10 +21,10 @@
     if (header) header.innerHTML = `
       <div class="announcement">Thiết kế dễ dàng · <strong>Nhận báo giá từ xưởng bao bì phù hợp</strong> · Tạm giữ thanh toán đến khi nghiệm thu</div>
       <nav class="site-nav" aria-label="Điều hướng chính">
-        <a class="brand" href="index.html"><span class="brand-mark" aria-hidden="true">E</span>E-PACK</a>
+        <a class="brand-logo" href="index.html" aria-label="E-PACK, về trang chủ"><span class="brand-logo-mark" aria-hidden="true">E</span><span class="brand-logo-name">E-PACK</span></a>
         <div class="nav-links">
           <a href="category.html">Tìm bao bì</a><a href="product-detail.html?id=box-1&amp;studio=1">Thiết kế từ đầu</a><a href="index.html#flash-sale">Ưu đãi</a>
-          <a href="account.html" id="roleDashboardLink">Đơn hàng</a><a href="admin.html">Quản trị</a>
+          <a href="account.html" id="roleDashboardLink">Đơn hàng</a><a href="admin-dashboard.html">Quản trị</a>
         </div>
         <div class="nav-actions">
           <a class="btn btn-outline btn-small desktop-link" href="category.html">Khám phá mẫu</a>
@@ -33,11 +33,52 @@
         </div>
       </nav>`;
     if (footer) footer.innerHTML = `
-      <div class="wrap footer-row">
-        <a class="brand" href="index.html"><span class="brand-mark" aria-hidden="true">E</span>E-PACK</a>
-        <div class="footer-links"><a href="category.html">Thư viện bao bì</a><a href="account.html">Đơn hàng</a><a href="admin.html">Quản trị</a></div>
-        <span>© 2026 E-PACK · Thiết kế &amp; sản xuất bao bì giấy</span>
-      </div>`;
+      <footer class="site-footer">
+        <div class="wrap">
+          <div class="footer-grid">
+            <section class="footer-column footer-company" aria-label="Thông tin E-PACK">
+              <a class="brand-logo brand-logo-inverse" href="index.html" aria-label="E-PACK, về trang chủ"><span class="brand-logo-mark" aria-hidden="true">E</span><span class="brand-logo-name">E-PACK</span></a>
+              <ul class="footer-contact">
+                <li><span aria-hidden="true">♙</span><span>Người đại diện: Nguyễn Văn A</span></li>
+                <li><span aria-hidden="true">▤</span><span>Công ty TNHH Thương mại E-PACK Việt Nam</span></li>
+                <li><span aria-hidden="true">☎</span><a href="tel:19006868">1900 6868</a></li>
+                <li><span aria-hidden="true">✉</span><a href="mailto:contact@epack.vn">contact@epack.vn</a></li>
+              </ul>
+            </section>
+            <nav class="footer-column" aria-label="Điều hướng nhanh">
+              <h2>Điều hướng nhanh</h2>
+              <a href="buyer-dashboard.html">Bảng điều khiển</a>
+              <a href="buyer-dashboard.html#buyer-orders">Đơn hàng của tôi</a>
+              <a href="buyer-dashboard.html#buyer-rfqs">Yêu cầu báo giá (RFQ)</a>
+              <a href="product-detail.html?id=box-1&amp;studio=1">Báo giá nhanh / Thiết kế từ đầu</a>
+            </nav>
+            <nav class="footer-column" aria-label="Danh mục và pháp lý">
+              <h2>Danh mục &amp; Pháp lý</h2>
+              <a href="index.html">Trang chủ</a>
+              <a href="category.html">Thư viện mẫu bao bì</a>
+              <a class="footer-link-featured" href="privacy-policy.html">Chính sách bảo mật</a>
+              <a href="terms-of-service.html">Điều khoản dịch vụ</a>
+            </nav>
+            <section class="footer-column footer-newsletter">
+              <h2>Đăng ký nhận tin ưu đãi</h2>
+              <form class="newsletter-form" id="newsletterForm">
+                <label class="sr-only" for="newsletterEmail">Địa chỉ email</label>
+                <input id="newsletterEmail" type="email" placeholder="Email của bạn" autocomplete="email" required>
+                <button type="submit" aria-label="Đăng ký nhận tin">→</button>
+              </form>
+              <p class="newsletter-status" data-newsletter-status aria-live="polite"></p>
+              <h3>Phương thức thanh toán</h3>
+              <div class="payment-badges" aria-label="VISA, Mastercard, JCB và chuyển khoản B2B">
+                <span>VISA</span><span class="payment-mastercard"><i></i>Mastercard</span><span>JCB</span><span>Chuyển khoản B2B</span>
+              </div>
+            </section>
+          </div>
+          <div class="footer-bottom">
+            <span>© 2026 E-PACK Vietnam. All rights reserved.</span>
+            <nav aria-label="Liên kết pháp lý"><a href="privacy-policy.html">Chính sách bảo mật</a><span aria-hidden="true">•</span><a href="terms-of-service.html">Điều khoản sử dụng</a></nav>
+          </div>
+        </div>
+      </footer>`;
     const widget = document.getElementById('aiWidget');
     if (widget) widget.innerHTML = `
       <button class="chat-launcher" id="chatLauncher" type="button" aria-label="Mở trợ lý tư vấn bao bì" aria-expanded="false" aria-controls="chatPanel">
@@ -67,8 +108,8 @@
   }
 
   const demoAccounts = {
-    buyer:{email:'brand.demo@epack.vn',password:'Epack@2026',name:'Cà Phê Mộc',icon:'👤',dashboard:'buyer-dashboard.html',links:[['Yêu cầu báo giá','buyer-dashboard.html#rfqs'],['Đơn hàng của tôi','buyer-dashboard.html#orders'],['Mẫu thiết kế đã lưu','buyer-dashboard.html#designs'],['Giỏ hàng bao bì','checkout.html']]},
-    supplier:{email:'xuongin.saigon@epack.vn',password:'Supplier@2026',name:'Xưởng In Tân Bình',icon:'🏭',dashboard:'supplier-dashboard.html',links:[['Sàn yêu cầu báo giá mới','supplier-dashboard.html#rfqs'],['Đơn hàng trúng thầu','supplier-dashboard.html#orders'],['Hồ sơ năng lực xưởng','supplier-dashboard.html#profile']]}
+    buyer:{email:'brand.demo@epack.vn',password:'Epack@2026',name:'Cà Phê Mộc',icon:'👤',dashboard:'buyer-dashboard.html',links:[['Yêu cầu báo giá','buyer-dashboard.html#rfqs'],['Đơn hàng của tôi','buyer-dashboard.html#orders'],['Mẫu thiết kế đã lưu','buyer-dashboard.html#designs'],['Giỏ hàng bao bì','checkout.html'],['Quản trị & Xưởng in','admin-dashboard.html']]},
+    supplier:{email:'xuongin.saigon@epack.vn',password:'Supplier@2026',name:'Xưởng In Tân Bình',icon:'🏭',dashboard:'supplier-dashboard.html',links:[['Sàn yêu cầu báo giá mới','supplier-dashboard.html#rfqs'],['Đơn hàng trúng thầu','supplier-dashboard.html#orders'],['Hồ sơ năng lực xưởng','supplier-dashboard.html#profile'],['Quản trị & Xưởng in','admin-dashboard.html']]}
   };
 
   function renderAccountControl() {
@@ -317,6 +358,13 @@
   }
 
   function initGlobalActions() {
+    document.addEventListener('submit',event => {
+      const form = event.target.closest('#newsletterForm');
+      if (!form) return;
+      event.preventDefault();
+      form.parentElement.querySelector('[data-newsletter-status]').textContent = 'Cảm ơn bạn đã đăng ký!';
+      form.reset();
+    });
     document.addEventListener('click',event => {
       const favorite = event.target.closest('[data-favorite]');
       if (favorite) {

@@ -12,3 +12,6 @@ backend/obj/
 **/obj/
 # Bỏ qua toàn bộ thư mục tài liệu nội bộ
 docs/
+!docs/
+docs/*
+!docs/guide.md
