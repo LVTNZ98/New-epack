@@ -112,7 +112,6 @@ button{color:inherit}
 .register-card .section-head h2{font-size:22px}
 .register-tabs button{font-size:11px}
 .form-message{margin:0;border-radius:8px;background:#FEF2F2;padding:9px 11px;color:var(--danger);font-size:11px}
-.admin-hint{margin:0;border:1px solid #E8D8C8;border-radius:8px;background:#FBF7F1;padding:10px;color:var(--color-primary);font-size:11px}
 .login-card{position:sticky;top:90px}
 .muted{color:var(--muted)}
 .small{font-size:10px}

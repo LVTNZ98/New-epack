@@ -121,6 +121,7 @@
     }
     const dashboard = user.role === 'Admin' ? 'admin-dashboard.html' : user.role === 'Supplier' ? 'supplier-dashboard.html' : 'buyer-dashboard.html';
     const icon = user.role === 'Supplier' ? '🏭' : user.role === 'Admin' ? '🛡️' : '👤';
+    const roleLabel = user.role === 'Admin' ? 'Quản trị viên' : user.role === 'Supplier' ? 'Nhà cung ứng' : 'Khách hàng cá nhân';
     const links = user.role === 'Admin'
       ? [['Quản lý thành viên','admin-dashboard.html#members']]
       : user.role === 'Supplier'
@@ -130,7 +131,7 @@
     if (dashboardLink) { dashboardLink.href = dashboard; dashboardLink.textContent = user.role === 'Admin' ? 'Quản trị viên' : user.role === 'Supplier' ? 'Dashboard xưởng' : 'Dashboard khách hàng'; }
     control.innerHTML = `
       <details class="user-menu">
-        <summary>${icon} ${escape(user.fullName)} ▾</summary>
+        <summary>${icon} ${escape(user.fullName)} · ${roleLabel} ▾</summary>
         <div class="user-menu-panel">
           ${links.map(([label,href])=>`<a href="${href}">${escape(label)}</a>`).join('')}
           <button type="button" id="logoutButton">Đăng xuất</button>
@@ -147,42 +148,25 @@
     dialog.innerHTML = `
       <header class="modal-head"><h2 id="loginTitle">Đăng nhập E-PACK</h2><button class="icon-button" id="closeLogin" type="button" aria-label="Đóng">✕</button></header>
       <div class="modal-body">
-        <div class="login-tabs" role="tablist" aria-label="Chọn loại tài khoản">
-          <button type="button" role="tab" id="memberTab" aria-selected="true">Thành viên</button>
-          <button type="button" role="tab" id="adminTab" aria-selected="false">Admin</button>
-        </div>
         <form class="form-stack" id="loginForm">
-          <label class="field"><span>Email / Tên đăng nhập</span><input id="loginEmail" autocomplete="username" required></label>
+          <label class="field"><span>Email hoặc tên đăng nhập</span><input id="loginEmail" autocomplete="username" required></label>
           <label class="field"><span>Mật khẩu</span><input id="loginPassword" type="password" autocomplete="current-password" required></label>
           <p class="muted small" id="loginError" role="alert" hidden></p>
           <button class="btn btn-primary" type="submit">Đăng nhập</button>
-          <p class="muted small" style="margin:0">Admin demo: <strong>admin</strong> / <strong>1</strong> · <a class="link-green" href="register.html">Tạo tài khoản mới</a></p>
+          <p class="muted small" style="margin:0">Chưa có tài khoản? <a class="link-green" href="register.html">Đăng ký tại đây</a></p>
         </form>
       </div>`;
     document.body.append(dialog);
-    let adminLogin = false;
-    const updateLoginMode = isAdmin => {
-      adminLogin = isAdmin;
-      document.getElementById('memberTab').setAttribute('aria-selected',String(!adminLogin));
-      document.getElementById('adminTab').setAttribute('aria-selected',String(adminLogin));
-      document.getElementById('loginEmail').value = adminLogin ? 'admin' : '';
-      document.getElementById('loginPassword').value = adminLogin ? '1' : '';
-      document.getElementById('loginError').hidden = true;
-    };
-    document.getElementById('memberTab').addEventListener('click',()=>updateLoginMode(false));
-    document.getElementById('adminTab').addEventListener('click',()=>updateLoginMode(true));
     document.getElementById('closeLogin').addEventListener('click',()=>dialog.close());
     document.getElementById('loginForm').addEventListener('submit',event=>{
       event.preventDefault();
       const error = document.getElementById('loginError');
       try {
         const user = authRules.authenticate(mockDb,document.getElementById('loginEmail').value,document.getElementById('loginPassword').value);
-        if (adminLogin && user.role !== 'Admin') throw new Error('Vui lòng đăng nhập đúng tài khoản Admin.');
-        if (!adminLogin && user.role === 'Admin') throw new Error('Hãy chọn tab Admin để đăng nhập tài khoản này.');
         mockDb.saveSession(user);
         renderAccountControl();
         dialog.close();
-        toast(`Đăng nhập thành công. Xin chào ${user.fullName}.`);
+        toast(`Đăng nhập thành công với vai trò ${roleLabel(user.role)}.`);
         const returnTo = mockDb.consumeReturnTo();
         if (returnTo) window.location.href = returnTo;
       } catch (loginError) {
@@ -192,8 +176,13 @@
     });
     document.getElementById('accountControl')?.addEventListener('click',event=>{
       if (event.target.closest('#openLogin')) {
-        updateLoginMode(false);
+        document.getElementById('loginForm').reset();
+        document.getElementById('loginError').hidden = true;
         dialog.showModal();
+      }
+
+      function roleLabel(role) {
+        return role === 'Admin' ? 'Quản trị viên' : role === 'Supplier' ? 'Nhà cung ứng' : 'Khách hàng cá nhân';
       }
       if (event.target.closest('#logoutButton')) {
         mockDb.clearSession();
