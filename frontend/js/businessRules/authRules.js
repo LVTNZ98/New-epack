@@ -17,7 +17,7 @@
     if (String(input.password || '').length < 6) throw new Error('Mật khẩu cần có ít nhất 6 ký tự.');
     if (!['Customer', 'Supplier'].includes(input.role)) throw new Error('Loại tài khoản không hợp lệ.');
     if (input.role === 'Supplier' && !String(input.businessInfo?.strengths || '').trim()) throw new Error('Vui lòng nhập dòng bao bì thế mạnh.');
-    if (users.length >= MAX_USERS) throw new Error('Đã đạt giới hạn 8/8 tài khoản thử nghiệm. Vui lòng liên hệ Admin để xóa thành viên cũ.');
+    if (users.length >= MAX_USERS) throw new Error('Hiện không thể tạo thêm tài khoản. Vui lòng liên hệ quản trị viên.');
     if (users.some(user => normalizeEmail(user.email) === normalizeEmail(input.email))) throw new Error('Email này đã được đăng ký.');
     const phone = normalizePhone(input.phone);
     if (users.some(user => normalizePhone(user.phone) === phone)) throw new Error('Số điện thoại này đã được đăng ký.');

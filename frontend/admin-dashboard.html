@@ -203,7 +203,7 @@
       </table></div>
     </section>
     <section class="card panel orders-section" id="members">
-      <div class="panel-head"><div><h2>Quản lý Thành viên &amp; Nhà cung ứng</h2><p>Mock Database thử nghiệm tối đa 8 thành viên; tài khoản Admin không chiếm slot.</p></div><strong class="member-count" id="memberCount" aria-live="polite"></strong></div>
+      <div class="panel-head"><div><h2>Quản lý Thành viên &amp; Nhà cung ứng</h2><p>Danh sách tài khoản khách hàng và nhà cung ứng.</p></div><strong class="member-count" id="memberCount" aria-live="polite"></strong></div>
       <div class="orders-wrap"><table class="orders-table">
         <thead><tr><th>ID</th><th>Họ tên / Doanh nghiệp</th><th>Vai trò</th><th>Email</th><th>SĐT</th><th>Mật khẩu hiện tại</th><th>Thao tác</th></tr></thead>
         <tbody id="memberRows"></tbody>
@@ -326,7 +326,7 @@
       }
       function renderMembers(){
         const members=users.getUsers();
-        $('memberCount').textContent=`Số lượng thành viên: ${members.length} / ${users.MAX_USERS}`;
+        $('memberCount').textContent=`Số lượng thành viên: ${members.length}`;
         $('memberRows').innerHTML=members.map(member=>`<tr>
           <td>${escape(member.id)}</td><td><strong>${escape(member.fullName)}</strong>${member.businessInfo?.strengths?`<span class="subtext">${escape(member.businessInfo.strengths)}</span>`:''}</td>
           <td>${member.role==='Supplier'?'Nhà cung ứng':'Cá nhân'}</td><td>${escape(member.email)}</td><td>${escape(member.phone)}</td>
@@ -378,10 +378,10 @@
             renderMembers();
             notify('Đã reset mật khẩu về 123456.');
           }
-          if(remove&&window.confirm('Xóa hẳn thành viên này và giải phóng một slot đăng ký?')){
+          if(remove&&window.confirm('Bạn có chắc muốn xóa hẳn thành viên này?')){
             users.deleteUser(remove.dataset.deleteMember);
             renderMembers();
-            notify('Đã xóa thành viên và giải phóng slot.');
+            notify('Đã xóa thành viên.');
           }
         }catch(error){notify(error.message,true);}
       });

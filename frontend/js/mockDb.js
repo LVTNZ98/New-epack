@@ -24,7 +24,7 @@
   }
 
   function writeUsers(users) {
-    if (!Array.isArray(users) || users.length > MAX_USERS) throw new Error('Mock DB chỉ hỗ trợ tối đa 8 thành viên.');
+    if (!Array.isArray(users) || users.length > MAX_USERS) throw new Error('Không thể lưu thêm tài khoản vào Mock DB.');
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(users));
     window.dispatchEvent(new CustomEvent('epack:users-change', { detail: { users } }));
   }
