@@ -7,7 +7,6 @@
     {key:'tube',name:'Tube giấy',image:'packaging-tube.jpg',styles:['Nắp thiếc','Nắp giấy cuộn','Kraft mỹ phẩm','Kraft trà'],materials:['Kraft','Ivory','Couche','Carton sóng']},
     {key:'label',name:'Nhãn in',image:'packaging-label.jpg',styles:['Decal cuộn','Dán từng con','Trong suốt','Giấy vỡ'],materials:['Decal nhựa','Couche','Kraft','Ivory']}
   ];
-  const materialRates = {Kraft:.95,Ivory:1.12,Couche:1.08,'Carton sóng':1.18,'Decal nhựa':1.25};
   const finishes = ['Cán mờ','Cán bóng','Ép kim','Phủ UV'];
   const basePrices = {box:[1800,3900,2600,3200],bag:[2300,2100,1800,3400],tube:[3600,3000,3300,3100],label:[420,350,580,480]};
   const dimensions = {
@@ -129,17 +128,7 @@
   function pricing(item) {
     const product = getProduct(item.productId);
     if (!product) return {unit:0,total:0};
-    const quantity = Math.max(1, Number(item.quantity) || 1);
-    const tier = quantity >= 10000 ? .7 : quantity >= 5000 ? .78 : quantity >= 1000 ? .9 : 1;
-    const material = item.config && item.config.material || product.material;
-    const rate = materialRates[material] || 1;
-    const size = item.config && item.config.dimensions || product.dimensions;
-    const reference = product.dimensions.reduce((total,value) => total * Math.max(value,10),1);
-    const chosen = size.reduce((total,value) => total * Math.max(Number(value) || 10,10),1);
-    const sizeRate = Math.min(2.2,Math.max(.55,Math.sqrt(chosen / reference)));
-    const finishRate = item.config && item.config.finish === 'Ép kim' ? 1.12 : item.config && item.config.finish === 'Phủ UV' ? 1.08 : 1;
-    const unit = Math.round(product.price * tier * rate * sizeRate * finishRate);
-    return {unit,total:unit * quantity};
+    return window.EPackBusinessRules.pricing.calculatePrice(product,item);
   }
 
   function addToCart(productId, config = {}) {
@@ -185,8 +174,7 @@
   function applyVoucher(code, amount = subtotal()) {
     const voucher = getVouchers().find(item => item.code.toUpperCase() === String(code).trim().toUpperCase() && item.active);
     if (!voucher) return {valid:false,discount:0,total:amount,message:'Mã voucher không hợp lệ hoặc đã tắt.'};
-    const discount = voucher.type === 'percent' ? Math.round(amount * voucher.value / 100) : Math.min(amount,voucher.value);
-    return {valid:true,discount,total:Math.max(0,amount - discount),message:voucher.description};
+    return {...window.EPackBusinessRules.pricing.applyDiscount(amount,voucher),message:voucher.description};
   }
 
   function addOrder(order) {
@@ -203,6 +191,7 @@
   }
 
   function checkout({customer,contact,address,voucherCode}) {
+    window.EPackBusinessRules.auth.requireAuthenticated(window.EPackMockDb.getSession());
     const cart = getCart();
     if (!cart.length) throw new Error('Giỏ hàng đang trống.');
     const amount = subtotal();

@@ -8,6 +8,13 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&subset=vietnamese&display=swap" rel="stylesheet">
+  <script src="js/businessRules/authRules.js"></script><script src="js/businessRules/pricingRules.js"></script><script src="js/businessRules/rfqOrderRules.js"></script><script src="js/businessRules/index.js"></script><script src="js/mockDb.js"></script>
+  <script>
+    if(window.EPackMockDb.getSession()?.role!=='Admin'){
+      window.EPackMockDb.setReturnTo('admin-dashboard.html');
+      window.location.replace('register.html?login=1');
+    }
+  </script>
   <style>
     :root {
       --color-primary: #1B4332;
@@ -104,6 +111,11 @@
     .row-actions button{border:0;background:none;padding:0;color:var(--color-primary);font-size:9px;font-weight:600}
     .row-actions button.cmyk{color:var(--color-error)}
     .empty-row{text-align:center;color:#7b8490}
+    .member-count{color:var(--color-primary);font-weight:700}
+    .member-actions{display:flex;flex-wrap:wrap;gap:6px;min-width:210px}
+    .member-actions button{min-height:29px;border:1px solid var(--color-border);border-radius:6px;background:#fff;padding:4px 8px;color:var(--color-primary);font-size:9px;font-weight:600}
+    .member-actions button[data-delete-member]{border-color:#fecaca;color:var(--color-error)}
+    .member-password{font-family:ui-monospace,Consolas,monospace}
     .site-footer{position:relative;z-index:0;margin-top:64px;background:var(--color-primary);padding:48px 0 0;color:#fff}
     .footer-wrap{width:min(1440px,calc(100% - 48px));margin:auto}
     .footer-grid{display:grid;grid-template-columns:1.35fr 1fr 1fr 1.25fr;gap:30px;padding-bottom:34px}
@@ -144,6 +156,7 @@
         <a href="#recent-rfqs">Yêu cầu báo giá (RFQ) <span class="count">5</span></a>
         <a href="supplier-dashboard.html">Quản lý xưởng in</a>
         <a href="buyer-dashboard.html">Khách hàng B2B</a>
+        <a href="#members">Thành viên &amp; Nhà cung ứng</a>
       </nav>
       <div class="nav-tools">
         <input class="quick-search" id="quickSearch" type="search" placeholder="Tìm mã đơn, khách hàng..." aria-label="Tìm mã đơn hoặc khách hàng">
@@ -187,6 +200,13 @@
       <div class="orders-wrap"><table class="orders-table">
         <thead><tr><th class="check-cell"><input id="selectAll" type="checkbox" aria-label="Chọn tất cả đơn"></th><th>MÃ ĐƠN &amp; NGÀY ĐẶT</th><th>KHÁCH HÀNG DOANH NGHIỆP</th><th>QUY CÁCH SẢN PHẨM &amp; GIA CÔNG</th><th>TỔNG GIÁ TRỊ</th><th>TRẠNG THÁI XƯỞNG</th><th>THAO TÁC</th></tr></thead>
         <tbody id="orderRows"></tbody>
+      </table></div>
+    </section>
+    <section class="card panel orders-section" id="members">
+      <div class="panel-head"><div><h2>Quản lý Thành viên &amp; Nhà cung ứng</h2><p>Mock Database thử nghiệm tối đa 8 thành viên; tài khoản Admin không chiếm slot.</p></div><strong class="member-count" id="memberCount" aria-live="polite"></strong></div>
+      <div class="orders-wrap"><table class="orders-table">
+        <thead><tr><th>ID</th><th>Họ tên / Doanh nghiệp</th><th>Vai trò</th><th>Email</th><th>SĐT</th><th>Mật khẩu hiện tại</th><th>Thao tác</th></tr></thead>
+        <tbody id="memberRows"></tbody>
       </table></div>
     </section>
   </main>
@@ -248,7 +268,10 @@
       form.reset();
     });
     (function(){
+      if(window.EPackMockDb.getSession()?.role!=='Admin')return;
       const api=window.EPackApiService;
+      const users=window.EPackMockDb;
+      const auth=window.EPackBusinessRules.auth;
       const $=id=>document.getElementById(id);
       const escape=value=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
       const money=value=>`${Math.round(Number(value)||0).toLocaleString('vi-VN')} ₫`;
@@ -301,6 +324,16 @@
         $('selectAll').checked=orders.length>0&&orders.every(order=>selectedIds.has(order.id));
         $('selectAll').indeterminate=orders.some(order=>selectedIds.has(order.id))&&!$('selectAll').checked;
       }
+      function renderMembers(){
+        const members=users.getUsers();
+        $('memberCount').textContent=`Số lượng thành viên: ${members.length} / ${users.MAX_USERS}`;
+        $('memberRows').innerHTML=members.map(member=>`<tr>
+          <td>${escape(member.id)}</td><td><strong>${escape(member.fullName)}</strong>${member.businessInfo?.strengths?`<span class="subtext">${escape(member.businessInfo.strengths)}</span>`:''}</td>
+          <td>${member.role==='Supplier'?'Nhà cung ứng':'Cá nhân'}</td><td>${escape(member.email)}</td><td>${escape(member.phone)}</td>
+          <td class="member-password">${escape(member.password)}</td>
+          <td><div class="member-actions"><button type="button" data-reset-member="${escape(member.id)}">🔑 Reset mật khẩu</button><button type="button" data-delete-member="${escape(member.id)}">🗑️ Xóa thành viên</button></div></td>
+        </tr>`).join('')||'<tr><td class="empty-row" colspan="7">Chưa có thành viên đăng ký.</td></tr>';
+      }
       function selectedOrderIds(){return [...selectedIds];}
       function refresh(){dashboardData=api.getAdminDashboardData();renderKpis();renderChart();renderRfqs();renderOrders();}
       $('statusFilter').addEventListener('change',renderOrders);
@@ -336,6 +369,22 @@
         else if(action.dataset.action==='file')notify(`Đang mở file in của đơn ${order.id}.`);
         else notify(`${order.id} · ${order.product} · ${money(order.total)}.`);
       });
+      $('memberRows').addEventListener('click',event=>{
+        const reset=event.target.closest('[data-reset-member]');
+        const remove=event.target.closest('[data-delete-member]');
+        try{
+          if(reset&&window.confirm('Đưa mật khẩu thành viên về mặc định 123456?')){
+            auth.resetPassword(users,reset.dataset.resetMember);
+            renderMembers();
+            notify('Đã reset mật khẩu về 123456.');
+          }
+          if(remove&&window.confirm('Xóa hẳn thành viên này và giải phóng một slot đăng ký?')){
+            users.deleteUser(remove.dataset.deleteMember);
+            renderMembers();
+            notify('Đã xóa thành viên và giải phóng slot.');
+          }
+        }catch(error){notify(error.message,true);}
+      });
       $('exportReport').addEventListener('click',()=>{
         const rows=[['Mã đơn','Ngày đặt','Khách hàng','Sản phẩm','Thông số','Số lượng','Tổng giá trị','Trạng thái'],...dashboardData.productionOrders.map(order=>[order.id,order.date,order.customer,order.product,order.specs,order.quantity,order.total,order.status])];
         const csv='\uFEFF'+rows.map(row=>row.map(value=>`"${String(value).replace(/"/g,'""')}"`).join(',')).join('\r\n');
@@ -345,7 +394,9 @@
         notify('Đã xuất báo cáo dạng CSV tương thích Excel.');
       });
       window.addEventListener('epack:store-change',event=>{if(event.detail?.key==='workflow')refresh();});
+      window.addEventListener('epack:users-change',renderMembers);
       refresh();
+      renderMembers();
     })();
   </script>
 </body>

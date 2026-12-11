@@ -3,6 +3,15 @@
   const store = window.EPackStore;
   const ui = window.EPackUI;
   const role = document.body.dataset.dashboardRole;
+  const session = window.EPackMockDb.getSession();
+  const expectedRole = role === 'supplier' ? 'Supplier' : 'Customer';
+  if (!session || session.role !== expectedRole) {
+    window.EPackMockDb.setReturnTo(`${location.pathname.split('/').pop()}${location.search}${location.hash}`);
+    window.location.replace('register.html?login=1');
+    return;
+  }
+  const heading = document.querySelector('.dashboard-heading h1');
+  if (heading) heading.textContent = role === 'buyer' ? `Xin chào, ${session.fullName}` : session.fullName;
   const $ = id => document.getElementById(id);
   const money = value => `${Math.round(Number(value) || 0).toLocaleString('vi-VN')}đ`;
   const dimensions = value => {

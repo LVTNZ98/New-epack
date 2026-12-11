@@ -1,5 +1,7 @@
 (function () {
   const store = window.EPackStore;
+  const mockDb = window.EPackMockDb;
+  const authRules = window.EPackBusinessRules.auth;
   const categoryNames = {box:'Hộp giấy',bag:'Túi giấy',tube:'Tube giấy',label:'Nhãn in'};
 
   function escape(value) {
@@ -107,30 +109,30 @@
     renderAccountControl();
   }
 
-  const demoAccounts = {
-    buyer:{email:'brand.demo@epack.vn',password:'Epack@2026',name:'Cà Phê Mộc',icon:'👤',dashboard:'buyer-dashboard.html',links:[['Yêu cầu báo giá','buyer-dashboard.html#rfqs'],['Đơn hàng của tôi','buyer-dashboard.html#orders'],['Mẫu thiết kế đã lưu','buyer-dashboard.html#designs'],['Giỏ hàng bao bì','checkout.html'],['Quản trị & Xưởng in','admin-dashboard.html']]},
-    supplier:{email:'xuongin.saigon@epack.vn',password:'Supplier@2026',name:'Xưởng In Tân Bình',icon:'🏭',dashboard:'supplier-dashboard.html',links:[['Sàn yêu cầu báo giá mới','supplier-dashboard.html#rfqs'],['Đơn hàng trúng thầu','supplier-dashboard.html#orders'],['Hồ sơ năng lực xưởng','supplier-dashboard.html#profile'],['Quản trị & Xưởng in','admin-dashboard.html']]}
-  };
-
   function renderAccountControl() {
     const control = document.getElementById('accountControl');
     if (!control) return;
-    const session = store.getDemoSession();
-    const account = session && demoAccounts[session.role];
-    if (!account) {
+    const user = mockDb.getSession();
+    if (!user) {
       const dashboardLink = document.getElementById('roleDashboardLink');
       if (dashboardLink) { dashboardLink.href = 'account.html'; dashboardLink.textContent = 'Đơn hàng'; }
-      control.innerHTML = '<button class="btn btn-primary btn-small" id="openLogin" type="button">Tài khoản</button>';
+      control.innerHTML = '<a class="btn btn-outline btn-small desktop-link" href="register.html">Đăng ký</a><button class="btn btn-primary btn-small" id="openLogin" type="button">Đăng nhập</button>';
       return;
     }
+    const dashboard = user.role === 'Admin' ? 'admin-dashboard.html' : user.role === 'Supplier' ? 'supplier-dashboard.html' : 'buyer-dashboard.html';
+    const icon = user.role === 'Supplier' ? '🏭' : user.role === 'Admin' ? '🛡️' : '👤';
+    const links = user.role === 'Admin'
+      ? [['Quản lý thành viên','admin-dashboard.html#members']]
+      : user.role === 'Supplier'
+        ? [['Sàn yêu cầu báo giá mới','supplier-dashboard.html#rfqs'],['Đơn hàng trúng thầu','supplier-dashboard.html#orders'],['Hồ sơ năng lực xưởng','supplier-dashboard.html#profile']]
+        : [['Yêu cầu báo giá','buyer-dashboard.html#buyer-rfqs'],['Đơn hàng của tôi','buyer-dashboard.html#buyer-orders'],['Mẫu thiết kế đã lưu','buyer-dashboard.html#buyer-designs'],['Giỏ hàng bao bì','checkout.html']];
     const dashboardLink = document.getElementById('roleDashboardLink');
-    if (dashboardLink) { dashboardLink.href = account.dashboard; dashboardLink.textContent = session.role === 'buyer' ? 'Dashboard khách hàng' : 'Dashboard xưởng'; }
+    if (dashboardLink) { dashboardLink.href = dashboard; dashboardLink.textContent = user.role === 'Admin' ? 'Quản trị viên' : user.role === 'Supplier' ? 'Dashboard xưởng' : 'Dashboard khách hàng'; }
     control.innerHTML = `
       <details class="user-menu">
-        <summary>${account.icon} ${escape(account.name)} ▾</summary>
+        <summary>${icon} ${escape(user.fullName)} ▾</summary>
         <div class="user-menu-panel">
-          ${account.links.map(([label,href])=>`<a href="${href}">${escape(label)}</a>`).join('')}
-          <button type="button" id="switchDemoAccount">Chuyển tài khoản demo</button>
+          ${links.map(([label,href])=>`<a href="${href}">${escape(label)}</a>`).join('')}
           <button type="button" id="logoutButton">Đăng xuất</button>
         </div>
       </details>`;
@@ -145,62 +147,79 @@
     dialog.innerHTML = `
       <header class="modal-head"><h2 id="loginTitle">Đăng nhập E-PACK</h2><button class="icon-button" id="closeLogin" type="button" aria-label="Đóng">✕</button></header>
       <div class="modal-body">
-        <div class="login-tabs" role="tablist" aria-label="Chọn vai trò">
-          <button type="button" role="tab" id="buyerTab" aria-selected="true">Khách đặt bao bì</button>
-          <button type="button" role="tab" id="supplierTab" aria-selected="false">Xưởng đối tác</button>
+        <div class="login-tabs" role="tablist" aria-label="Chọn loại tài khoản">
+          <button type="button" role="tab" id="memberTab" aria-selected="true">Thành viên</button>
+          <button type="button" role="tab" id="adminTab" aria-selected="false">Admin</button>
         </div>
         <form class="form-stack" id="loginForm">
-          <label class="field"><span>Email</span><input id="loginEmail" type="email" autocomplete="username" required></label>
+          <label class="field"><span>Email / Tên đăng nhập</span><input id="loginEmail" autocomplete="username" required></label>
           <label class="field"><span>Mật khẩu</span><input id="loginPassword" type="password" autocomplete="current-password" required></label>
           <p class="muted small" id="loginError" role="alert" hidden></p>
           <button class="btn btn-primary" type="submit">Đăng nhập</button>
-          <p class="muted small" style="margin:0">Tài khoản demo được điền sẵn để bạn trải nghiệm.</p>
+          <p class="muted small" style="margin:0">Admin demo: <strong>admin</strong> / <strong>1</strong> · <a class="link-green" href="register.html">Tạo tài khoản mới</a></p>
         </form>
       </div>`;
     document.body.append(dialog);
-    let role = 'buyer';
-    const updateRole = nextRole => {
-      role = nextRole;
-      const account = demoAccounts[role];
-      document.getElementById('buyerTab').setAttribute('aria-selected',String(role==='buyer'));
-      document.getElementById('supplierTab').setAttribute('aria-selected',String(role==='supplier'));
-      document.getElementById('loginEmail').value = account.email;
-      document.getElementById('loginPassword').value = account.password;
+    let adminLogin = false;
+    const updateLoginMode = isAdmin => {
+      adminLogin = isAdmin;
+      document.getElementById('memberTab').setAttribute('aria-selected',String(!adminLogin));
+      document.getElementById('adminTab').setAttribute('aria-selected',String(adminLogin));
+      document.getElementById('loginEmail').value = adminLogin ? 'admin' : '';
+      document.getElementById('loginPassword').value = adminLogin ? '1' : '';
       document.getElementById('loginError').hidden = true;
     };
-    document.getElementById('buyerTab').addEventListener('click',()=>updateRole('buyer'));
-    document.getElementById('supplierTab').addEventListener('click',()=>updateRole('supplier'));
+    document.getElementById('memberTab').addEventListener('click',()=>updateLoginMode(false));
+    document.getElementById('adminTab').addEventListener('click',()=>updateLoginMode(true));
     document.getElementById('closeLogin').addEventListener('click',()=>dialog.close());
     document.getElementById('loginForm').addEventListener('submit',event=>{
       event.preventDefault();
-      const account = demoAccounts[role];
-      if (document.getElementById('loginEmail').value.trim()!==account.email || document.getElementById('loginPassword').value!==account.password) {
-        const error=document.getElementById('loginError');
-        error.textContent='Email hoặc mật khẩu demo chưa chính xác.';
-        error.hidden=false;
-        return;
+      const error = document.getElementById('loginError');
+      try {
+        const user = authRules.authenticate(mockDb,document.getElementById('loginEmail').value,document.getElementById('loginPassword').value);
+        if (adminLogin && user.role !== 'Admin') throw new Error('Vui lòng đăng nhập đúng tài khoản Admin.');
+        if (!adminLogin && user.role === 'Admin') throw new Error('Hãy chọn tab Admin để đăng nhập tài khoản này.');
+        mockDb.saveSession(user);
+        renderAccountControl();
+        dialog.close();
+        toast(`Đăng nhập thành công. Xin chào ${user.fullName}.`);
+        const returnTo = mockDb.consumeReturnTo();
+        if (returnTo) window.location.href = returnTo;
+      } catch (loginError) {
+        error.textContent = loginError.message;
+        error.hidden = false;
       }
-      store.saveDemoSession({role});
-      renderAccountControl();
-      dialog.close();
-      toast(`Đăng nhập thành công với vai trò ${account.name}.`);
     });
     document.getElementById('accountControl')?.addEventListener('click',event=>{
       if (event.target.closest('#openLogin')) {
-        updateRole('buyer');
-        dialog.showModal();
-      }
-      if (event.target.closest('#switchDemoAccount')) {
-        const session = store.getDemoSession();
-        updateRole(session?.role === 'supplier' ? 'supplier' : 'buyer');
+        updateLoginMode(false);
         dialog.showModal();
       }
       if (event.target.closest('#logoutButton')) {
-        store.clearDemoSession();
+        mockDb.clearSession();
         renderAccountControl();
         toast('Bạn đã đăng xuất.');
       }
     });
+  }
+
+  function redirectToRegistration() {
+    mockDb.setReturnTo(`${location.pathname.split('/').pop()}${location.search}${location.hash}`);
+    toast('Vui lòng đăng ký hoặc đăng nhập để tiến hành thanh toán');
+    window.setTimeout(() => { window.location.href = 'register.html'; },1200);
+  }
+
+  function enforcePageAccess() {
+    const path = location.pathname.split('/').pop();
+    const requiredRole = path === 'admin-dashboard.html' || path === 'admin.html'
+      ? 'Admin'
+      : path === 'supplier-dashboard.html' ? 'Supplier'
+        : path === 'buyer-dashboard.html' ? 'Customer' : '';
+    if (!requiredRole) return;
+    const user = mockDb.getSession();
+    if (user?.role === requiredRole) return;
+    mockDb.setReturnTo(`${path}${location.search}${location.hash}`);
+    window.location.replace('register.html?login=1');
   }
 
   function productCard(product) {
@@ -366,6 +385,15 @@
       form.reset();
     });
     document.addEventListener('click',event => {
+      const target = event.target.closest('a,button,input[type="submit"]');
+      if (target && (target.matches('[data-accept-bid]') || /\b(thanh toán|đặt hàng ngay|chốt xưởng này|chọn xưởng này)\b/i.test(target.textContent || target.value || ''))) {
+        if (!mockDb.getSession()) {
+          event.preventDefault();
+          event.stopImmediatePropagation();
+          redirectToRegistration();
+          return;
+        }
+      }
       const favorite = event.target.closest('[data-favorite]');
       if (favorite) {
         event.preventDefault();
@@ -381,6 +409,15 @@
         window.location.href = `product-detail.html?id=${encodeURIComponent(view.dataset.viewProduct)}`;
       }
     });
+    document.addEventListener('submit',event=>{
+      if (event.target.matches('#checkoutForm')) {
+        if (!mockDb.getSession()) {
+          event.preventDefault();
+          event.stopImmediatePropagation();
+          redirectToRegistration();
+        }
+      }
+    },true);
     window.addEventListener('epack:store-change',event => {
       if (event.detail && event.detail.key === 'cart') updateCartCount();
     });
@@ -401,4 +438,5 @@
   mountSharedLayout();
   initGlobalActions();
   initChat();
+  enforcePageAccess();
 })();

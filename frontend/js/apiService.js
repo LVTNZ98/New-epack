@@ -1,12 +1,8 @@
 (function () {
   const STORAGE_KEY = 'epack.marketplace.v1.workflow';
-  const ORDER_STATUSES = ['Confirmed', 'InProduction', 'Shipping', 'Completed'];
-  const STATUS_LABELS = {
-    Confirmed: 'Đã xác nhận',
-    InProduction: 'Đang sản xuất',
-    Shipping: 'Đang giao hàng',
-    Completed: 'Hoàn thành'
-  };
+  const rules = window.EPackBusinessRules.rfqOrder;
+  const ORDER_STATUSES = rules.ORDER_STATUSES;
+  const STATUS_LABELS = rules.STATUS_LABELS;
   const DEFAULT_CONFIG = {
     ENABLE_REAL_RFQ_API: false,
     USE_ASPNET_BACKEND: false,
@@ -254,7 +250,13 @@
   }
 
   function currentBuyerName() {
-    return window.EPackStore?.getDemoSession()?.role === 'buyer' ? 'Cà Phê Mộc' : 'Cà Phê Mộc';
+    return window.EPackMockDb.getSession()?.fullName || 'Cà Phê Mộc';
+  }
+
+  function currentSupplier() {
+    const user = window.EPackMockDb.getSession();
+    window.EPackBusinessRules.auth.requireRole(user,['Supplier']);
+    return { id: user.id, name: user.fullName };
   }
 
   async function getRfqsByBuyer() {
@@ -266,42 +268,23 @@
   async function getOpenRfqsForSupplier() {
     const remoteRfqs = await getRemoteRfqs();
     const rfqs = remoteRfqs || readData().rfqs;
+    const supplier = currentSupplier();
     return rfqs.filter(rfq =>
       ['Pending', 'Quoted'].includes(rfq.status) &&
-      !(rfq.bids || []).some(bid => bid.supplierId === 'tan-binh-print')
+      !(rfq.bids || []).some(bid => bid.supplierId === supplier.id)
     );
   }
 
   function createLocalRfq(rfqData) {
     const data = readData();
-    const rfq = {
-      id: makeId('RFQ'),
-      buyerName: currentBuyerName(),
-      productId: rfqData.productId || '',
-      productName: rfqData.productName,
-      dimensions: {
-        length: Number(rfqData.dimensions?.length) || 0,
-        width: Number(rfqData.dimensions?.width) || 0,
-        height: Number(rfqData.dimensions?.height) || 0
-      },
-      material: rfqData.material || '',
-      finish: rfqData.finish || '',
-      quantity: Number(rfqData.quantity),
-      neededBy: rfqData.neededBy || '',
-      notes: rfqData.notes || '',
-      status: 'Pending',
-      bids: [],
-      createdAt: new Date().toISOString()
-    };
+    const rfq = rules.createRfq(rfqData,currentBuyerName(),makeId);
     data.rfqs.unshift(rfq);
     writeData(data);
     return rfq;
   }
 
   async function createRfq(rfqData) {
-    if (!rfqData || !rfqData.productName || !Number(rfqData.quantity)) {
-      throw new Error('Thiếu tên sản phẩm hoặc số lượng hợp lệ để tạo yêu cầu báo giá.');
-    }
+    rules.validateRfq(rfqData);
     const config = await getConfig();
     if (config.ENABLE_REAL_RFQ_API === true) {
       const request = {
@@ -339,20 +322,8 @@
   function submitBid(rfqId, bidData) {
     const data = readData();
     const rfq = data.rfqs.find(item => item.id === rfqId);
-    if (!rfq || !['Pending', 'Quoted'].includes(rfq.status)) throw new Error('Yêu cầu báo giá không còn mở.');
-    if (!bidData || Number(bidData.unitPrice) <= 0 || Number(bidData.leadTimeDays) <= 0) {
-      throw new Error('Đơn giá và số ngày sản xuất phải lớn hơn 0.');
-    }
-    const supplierId = 'tan-binh-print';
-    if (rfq.bids.some(bid => bid.supplierId === supplierId)) throw new Error('Xưởng đã gửi báo giá cho yêu cầu này.');
-    const bid = {
-      id: makeId('BID'),
-      supplierId,
-      supplierName: 'Xưởng In Tân Bình',
-      unitPrice: Number(bidData.unitPrice),
-      leadTimeDays: Number(bidData.leadTimeDays),
-      notes: bidData.notes || ''
-    };
+    const supplier = currentSupplier();
+    const bid = rules.createBid(rfq,bidData,supplier,makeId);
     rfq.bids.push(bid);
     rfq.status = 'Quoted';
     writeData(data);
@@ -360,29 +331,11 @@
   }
 
   function acceptBid(rfqId, bidId) {
+    window.EPackBusinessRules.auth.requireRole(window.EPackMockDb.getSession(),['Customer']);
     const data = readData();
     const rfq = data.rfqs.find(item => item.id === rfqId);
-    if (!rfq || rfq.status !== 'Quoted') throw new Error('Yêu cầu này không còn ở trạng thái chờ chốt báo giá.');
-    const bid = rfq.bids.find(item => item.id === bidId);
-    if (!bid) throw new Error('Không tìm thấy báo giá đã chọn.');
-    const order = {
-      id: makeId('EP'),
-      rfqId: rfq.id,
-      bidId: bid.id,
-      buyerName: rfq.buyerName,
-      supplierId: bid.supplierId,
-      supplierName: bid.supplierName,
-      productId: rfq.productId,
-      productName: rfq.productName,
-      dimensions: { ...rfq.dimensions },
-      material: rfq.material,
-      finish: rfq.finish,
-      quantity: rfq.quantity,
-      unitPrice: bid.unitPrice,
-      total: bid.unitPrice * rfq.quantity,
-      status: 'Confirmed',
-      createdAt: new Date().toISOString()
-    };
+    const bid = rfq && rfq.bids.find(item => item.id === bidId);
+    const order = rules.createOrder(rfq,bid);
     rfq.status = 'Accepted';
     rfq.acceptedBidId = bid.id;
     data.orders.unshift(order);
@@ -392,19 +345,19 @@
 
   function getOrders(role) {
     const orders = readData().orders;
-    if (role === 'supplier') return orders.filter(order => order.supplierId === 'tan-binh-print');
+    if (role === 'supplier') {
+      const supplier = currentSupplier();
+      return orders.filter(order => order.supplierId === supplier.id || order.supplierId === 'tan-binh-print');
+    }
     return orders.filter(order => order.buyerName === currentBuyerName());
   }
 
   function updateOrderStatus(orderId, newStatus) {
-    if (!ORDER_STATUSES.includes(newStatus)) throw new Error('Trạng thái đơn hàng không hợp lệ.');
+    currentSupplier();
     const data = readData();
     const order = data.orders.find(item => item.id === orderId);
     if (!order) throw new Error('Không tìm thấy đơn hàng.');
-    const currentIndex = ORDER_STATUSES.indexOf(order.status);
-    const nextIndex = ORDER_STATUSES.indexOf(newStatus);
-    if (nextIndex !== currentIndex + 1) throw new Error(`Chỉ có thể chuyển từ ${STATUS_LABELS[order.status] || order.status} sang bước kế tiếp.`);
-    order.status = newStatus;
+    order.status = rules.nextOrderStatus(order.status,newStatus);
     writeData(data);
     return order;
   }
