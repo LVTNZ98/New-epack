@@ -27,8 +27,8 @@
 
   function faqAnswer(message) {
     const text = normalize(message);
-    if (/epack10|ma giam gia|ma uu dai|voucher|giam gia/.test(text)) {
-      return 'Mã EPACK10 giảm 10% trên đơn hàng đủ điều kiện. Bạn có thể nhập mã tại bước thanh toán sau khi cấu hình bao bì; hãy bấm “Yêu cầu báo giá” để xưởng xác nhận giá chính xác.';
+    if (/ma giam gia|ma uu dai|voucher|giam gia/.test(text)) {
+      return 'E-PACK có các voucher ưu đãi tùy điều kiện như khách hàng mới, đơn hàng số lượng lớn hoặc đặt lại. Bạn có thể xem mã đang khả dụng trên trang chủ và nhập tại giỏ hàng; hãy bấm “Yêu cầu báo giá” để xưởng xác nhận giá chính xác.';
     }
     if (/bao gia|nhan gia|quy trinh|gui yeu cau|yeu cau bao gia/.test(text)) {
       return 'Bạn chọn mẫu hoặc thiết kế từ đầu, nhập kích thước, chất liệu và số lượng rồi bấm “Yêu cầu báo giá”. Xưởng đối tác sẽ gửi báo giá để bạn so sánh và chốt; giá chính xác do xưởng xác nhận.';

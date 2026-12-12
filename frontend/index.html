@@ -25,7 +25,7 @@
             </article>
             <article class="hero-slide" hidden>
               <h1>Ưu đãi cho đơn bao bì <span>đầu tiên của bạn</span></h1>
-              <p class="hero-copy">Dùng mã EPACK10 để giảm 10% đơn hàng. Tùy chỉnh thông số và gửi yêu cầu cho xưởng ngay hôm nay.</p>
+              <p class="hero-copy">Khám phá các mã ưu đãi bao bì đang có hiệu lực. Tùy chỉnh thông số và gửi yêu cầu cho xưởng ngay hôm nay.</p>
               <div class="hero-actions"><a class="btn btn-primary" href="category.html">Chọn mẫu nhận ưu đãi →</a><a class="btn btn-outline" href="checkout.html">Xem giỏ hàng</a></div>
             </article>
             <article class="hero-slide" hidden>
@@ -88,7 +88,7 @@
   </main>
   <div id="siteFooter"></div>
   <div id="aiWidget"></div>
-  <script src="js/businessRules/authRules.js"></script><script src="js/businessRules/pricingRules.js"></script><script src="js/businessRules/rfqOrderRules.js"></script><script src="js/businessRules/index.js"></script><script src="js/mockDb.js"></script><script src="js/store.js"></script>
+  <script src="js/businessRules/authRules.js"></script><script src="js/businessRules/pricingRules.js"></script><script src="js/businessRules/rfqOrderRules.js"></script><script src="js/data/vouchers.js"></script><script src="js/businessRules/voucherRules.js"></script><script src="js/businessRules/index.js"></script><script src="js/mockDb.js"></script><script src="js/store.js"></script>
   <script src="js/app.js"></script>
   <script>
     (function(){
@@ -98,19 +98,49 @@
       function render(){
         const products=store.getProducts().filter(product=>product.active!==false);
         featured.innerHTML=products.slice().sort((a,b)=>b.sold-a.sold).slice(0,8).map(ui.productCard).join('')||'<div class="empty-state">Chưa có sản phẩm nào được đăng bán.</div>';
-        flash.innerHTML=products.slice().sort((a,b)=>b.discount-a.discount).slice(0,4).map(ui.productCard).join('')||'<div class="empty-state">Ưu đãi mới sẽ sớm được cập nhật.</div>';
+        const vouchers=window.EPackBusinessRules.voucher.getRandomActiveVouchers(3);
+        flash.innerHTML=vouchers.map(voucher=>`<article class="voucher-campaign-card">
+          <span class="product-tag">${ui.escape(voucher.title)}</span>
+          <h3>${ui.escape(voucher.code)}</h3>
+          <p>${ui.escape(voucher.description)}</p>
+          <span class="muted small">Còn ${Number(voucher.remainingQuantity).toLocaleString('vi-VN')} mã</span>
+          <button class="btn btn-outline btn-small" type="button" data-copy-voucher="${ui.escape(voucher.code)}">Sao chép mã</button>
+        </article>`).join('')||'<div class="empty-state">Ưu đãi mới sẽ sớm được cập nhật.</div>';
       }
       const slides=[...document.querySelectorAll('.hero-slide')],dots=[...document.querySelectorAll('#sliderDots button')];
       let active=0;
       function showSlide(index){active=index;slides.forEach((slide,i)=>slide.hidden=i!==active);dots.forEach((dot,i)=>dot.setAttribute('aria-current',String(i===active)));}
       dots.forEach((dot,index)=>dot.addEventListener('click',()=>showSlide(index)));
       window.setInterval(()=>showSlide((active+1)%slides.length),6000);
+      async function copyVoucherCode(code){
+        if(navigator.clipboard?.writeText){
+          try{await navigator.clipboard.writeText(code);return;}
+          catch(error){console.warn('E-PACK: Clipboard API không khả dụng, thử cách sao chép dự phòng.',error);}
+        }
+        const input=document.createElement('textarea');
+        input.value=code;
+        input.style.position='fixed';
+        input.style.opacity='0';
+        document.body.appendChild(input);
+        input.select();
+        const copied=document.execCommand('copy');
+        input.remove();
+        if(!copied)throw new Error('Trình duyệt không hỗ trợ sao chép mã.');
+      }
       const end=Date.now()+5*60*60*1000;
       function countdown(){
         const remaining=Math.max(0,end-Date.now());
         const values=[Math.floor(remaining/3600000),Math.floor(remaining%3600000/60000),Math.floor(remaining%60000/1000),Math.floor(remaining%1000/10)];
         document.querySelectorAll('#countdown span').forEach((node,index)=>node.textContent=String(values[index]).padStart(2,'0'));
       }
+      flash.addEventListener('click',async event=>{
+        const button=event.target.closest('[data-copy-voucher]');
+        if(!button)return;
+        try{
+          await copyVoucherCode(button.dataset.copyVoucher);
+          ui.toast(`Đã sao chép mã ${button.dataset.copyVoucher}.`);
+        }catch(error){ui.toast('Không thể sao chép mã. Vui lòng nhập mã thủ công.',true);}
+      });
       countdown();window.setInterval(countdown,1000);render();
       window.addEventListener('epack:store-change',event=>{if(!event.detail||event.detail.key==='products')render();});
     })();

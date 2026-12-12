@@ -195,7 +195,13 @@ tbody tr:last-child td{border-bottom:0}
 .flash-strip{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:18px;border:1px solid #BBF7D0;border-radius:15px;background:linear-gradient(105deg,#ECFDF5,#fff);padding:17px 20px}
 .countdown{display:flex;gap:6px;margin-top:8px}
 .countdown span{min-width:36px;border-radius:7px;background:var(--color-primary);padding:4px 6px;color:#fff;text-align:center;font-size:11px;font-weight:700}
-.flash-products{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.flash-products{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.voucher-campaign-card{display:flex;min-width:0;flex-direction:column;align-items:flex-start;gap:6px;padding:13px;border:1px solid var(--line);border-radius:12px;background:#fff}
+.voucher-campaign-card h3{margin:0;color:var(--color-primary);font-size:17px}
+.voucher-campaign-card p{flex:1;margin:0;font-size:11px}
+.voucher-campaign-card .btn{margin-top:5px}
+.voucher-suggestions{display:flex;flex-wrap:wrap;gap:6px;margin:-3px 0 8px}
+.voucher-chip{border:1px solid var(--line);border-radius:999px;background:var(--mint);color:var(--color-primary);padding:5px 9px;font:600 10px 'Be Vietnam Pro',Arial,sans-serif;cursor:pointer}
 .category-tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
 .category-layout{display:grid;grid-template-columns:245px minmax(0,1fr);gap:22px;padding-bottom:50px}
 .filter-sidebar{align-self:start;position:sticky;top:78px;border:1px solid var(--line);border-radius:var(--radius);background:#fff;padding:15px}

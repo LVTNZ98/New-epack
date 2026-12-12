@@ -1,5 +1,6 @@
 (function () {
   const STORAGE_KEY = 'epack.marketplace.v1.users';
+  const VOUCHER_STATE_KEY = 'epack.marketplace.v1.voucherState';
   const SESSION_KEY = 'epack.marketplace.v1.authSession';
   const RETURN_KEY = 'epack.marketplace.v1.authReturnTo';
   const MAX_USERS = 8;
@@ -27,6 +28,61 @@
     if (!Array.isArray(users) || users.length > MAX_USERS) throw new Error('Không thể lưu thêm tài khoản vào Mock DB.');
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(users));
     window.dispatchEvent(new CustomEvent('epack:users-change', { detail: { users } }));
+  }
+
+  function readVoucherState() {
+    const raw = window.localStorage.getItem(VOUCHER_STATE_KEY);
+    if (raw === null) return {};
+    const state = JSON.parse(raw);
+    if (!state || typeof state !== 'object' || Array.isArray(state)) {
+      throw new Error('Dữ liệu lượt dùng voucher trong Mock DB không hợp lệ.');
+    }
+    return state;
+  }
+
+  function getVoucherUsage(code, userId) {
+    const campaignState = readVoucherState()[String(code).toUpperCase()];
+    return Number(campaignState?.usages?.[String(userId)] || 0);
+  }
+
+  function getVoucherStartDate(code, initialStartDate) {
+    const normalizedCode = String(code).toUpperCase();
+    const state = readVoucherState();
+    const campaignState = state[normalizedCode] || {};
+    if (!campaignState.startsAt) {
+      campaignState.startsAt = initialStartDate;
+      state[normalizedCode] = campaignState;
+      window.localStorage.setItem(VOUCHER_STATE_KEY, JSON.stringify(state));
+    }
+    return campaignState.startsAt;
+  }
+
+  function getVoucherRemaining(code, initialQuantity) {
+    const campaignState = readVoucherState()[String(code).toUpperCase()];
+    return campaignState && campaignState.remainingQuantity !== undefined
+      ? Number(campaignState.remainingQuantity)
+      : Number(initialQuantity);
+  }
+
+  function consumeVoucherUsage(code, userId, initialQuantity, maxPerUser) {
+    const normalizedCode = String(code).toUpperCase();
+    const normalizedUserId = String(userId);
+    const state = readVoucherState();
+    const campaignState = state[normalizedCode] || {
+      remainingQuantity: Number(initialQuantity),
+      usages: {}
+    };
+    if (campaignState.remainingQuantity === undefined) campaignState.remainingQuantity = Number(initialQuantity);
+    if (!campaignState.usages) campaignState.usages = {};
+    const usageCount = Number(campaignState.usages[normalizedUserId] || 0);
+    if (campaignState.remainingQuantity <= 0) throw new Error('Voucher đã hết lượt phát hành.');
+    if (usageCount >= Number(maxPerUser)) throw new Error('Bạn đã sử dụng hết số lượt của voucher này.');
+    campaignState.remainingQuantity -= 1;
+    campaignState.usages[normalizedUserId] = usageCount + 1;
+    state[normalizedCode] = campaignState;
+    window.localStorage.setItem(VOUCHER_STATE_KEY, JSON.stringify(state));
+    window.dispatchEvent(new CustomEvent('epack:voucher-usage-change', { detail: { code: normalizedCode, userId: normalizedUserId } }));
+    return campaignState.remainingQuantity;
   }
 
   function getUsers() {
@@ -110,5 +166,8 @@
     return value;
   }
 
-  window.EPackMockDb = { MAX_USERS, getUsers, createUser, updateUser, deleteUser, saveSession, getSession, clearSession, setReturnTo, consumeReturnTo };
+  window.EPackMockDb = {
+    MAX_USERS, getUsers, createUser, updateUser, deleteUser, saveSession, getSession, clearSession, setReturnTo, consumeReturnTo,
+    getVoucherUsage, getVoucherStartDate, getVoucherRemaining, consumeVoucherUsage
+  };
 })();

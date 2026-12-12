@@ -171,10 +171,29 @@
   function clearCart() { return write('cart', []); }
   function subtotal() { return getCart().reduce((sum,item) => sum + pricing(item).total,0); }
 
-  function applyVoucher(code, amount = subtotal()) {
-    const voucher = getVouchers().find(item => item.code.toUpperCase() === String(code).trim().toUpperCase() && item.active);
-    if (!voucher) return {valid:false,discount:0,total:amount,message:'Mã voucher không hợp lệ hoặc đã tắt.'};
-    return {...window.EPackBusinessRules.pricing.applyDiscount(amount,voucher),message:voucher.description};
+  function getVoucherUserContext() {
+    const user = window.EPackMockDb.getSession();
+    const orders = getOrders();
+    const userOrders = user ? orders.filter(order => order.userId === user.id
+      || order.contact === user.email
+      || order.customer === user.fullName) : [];
+    return {
+      userId: user?.id || 'guest',
+      isNewCustomer: userOrders.length === 0,
+      isReorder: userOrders.length > 0,
+      hasPreviousOrders: userOrders.length > 0,
+      referralSuccess: user?.referralSuccess === true,
+      successfulReferrals: Number(user?.successfulReferrals || 0)
+    };
+  }
+
+  function applyVoucher(code, amount = subtotal(), orderContext = {}) {
+    return window.EPackBusinessRules.voucher.validateAndApplyVoucher(code, {
+      total: amount,
+      orderValue: amount,
+      productLines: getCart().length,
+      ...orderContext
+    }, getVoucherUserContext());
   }
 
   function addOrder(order) {
@@ -197,7 +216,9 @@
     const amount = subtotal();
     const voucher = voucherCode ? applyVoucher(voucherCode,amount) : {valid:true,discount:0,total:amount};
     if (voucherCode && !voucher.valid) throw new Error(voucher.message);
-    const order = addOrder({customer,contact,address,status:'Chờ báo giá',total:voucher.total,discount:voucher.discount,voucherCode:voucherCode || '',items:cart});
+    const user = window.EPackMockDb.getSession();
+    if (voucherCode) window.EPackBusinessRules.voucher.consumeVoucherUsage(voucherCode, user?.id || 'guest');
+    const order = addOrder({userId:user?.id || '',customer,contact,address,status:'Chờ báo giá',total:voucher.total,discount:voucher.discount,voucherCode:voucherCode || '',items:cart});
     clearCart();
     return order;
   }
