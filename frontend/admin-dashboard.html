@@ -39,9 +39,8 @@
     button{cursor:pointer}
     .topbar{background:var(--color-primary);color:#fff}
     .topbar-inner{width:min(1440px,calc(100% - 48px));min-height:76px;margin:auto;display:flex;align-items:center;gap:26px}
-    .brand-logo{flex:none;display:flex;align-items:center;gap:10px;color:#fff;font-size:23px;font-weight:700;letter-spacing:-.06em}
-    .brand-logo-mark{display:grid;place-items:center;width:37px;height:37px;border:1px solid #ffffff50;border-radius:11px;background:#ffffff12;font-size:19px}
-    .brand-logo-name small{display:block;margin-top:1px;color:#d6e4dc;font-size:8px;font-weight:600;letter-spacing:.11em}
+    .brand-logo{flex:none;display:flex;align-items:center}
+    .brand-logo-image{display:block;width:150px;height:46px;border-radius:4px;background:var(--color-bg-page);object-fit:contain}
     .nav-tabs{display:flex;align-self:stretch;align-items:stretch;gap:2px;min-width:0}
     .nav-tabs a{position:relative;display:flex;align-items:center;padding:0 12px;color:#e0e9e4;font-size:11px;font-weight:500;white-space:nowrap}
     .nav-tabs a:hover,.nav-tabs a[aria-current=page]{color:#fff}
@@ -149,7 +148,7 @@
 <body>
   <header class="topbar">
     <div class="topbar-inner">
-      <a class="brand-logo" href="index.html" aria-label="E-PACK, về trang chủ"><span class="brand-logo-mark" aria-hidden="true">E</span><span class="brand-logo-name">E-PACK<small>ADMIN &amp; XƯỞNG IN</small></span></a>
+      <a class="brand-logo" href="index.html" aria-label="E-PACK, về trang chủ"><img class="brand-logo-image" src="img/logo.jpg" alt=""></a>
       <nav class="nav-tabs" aria-label="Điều hướng quản trị">
         <a href="admin-dashboard.html" aria-current="page">Tổng quan</a>
         <a href="#production-orders">Đơn hàng sản xuất</a>
@@ -214,7 +213,7 @@
     <div class="footer-wrap">
       <div class="footer-grid">
         <section class="footer-column footer-company" aria-label="Thông tin E-PACK">
-          <a class="brand-logo" href="index.html" aria-label="E-PACK, về trang chủ"><span class="brand-logo-mark" aria-hidden="true">E</span><span class="brand-logo-name">E-PACK</span></a>
+          <a class="brand-logo" href="index.html" aria-label="E-PACK, về trang chủ"><img class="brand-logo-image" src="img/logo.jpg" alt=""></a>
           <ul class="footer-contact">
             <li><span aria-hidden="true">♙</span><span>Người đại diện: Nguyễn Văn A</span></li>
             <li><span aria-hidden="true">▤</span><span>Công ty TNHH Thương mại E-PACK Việt Nam</span></li>

@@ -23,7 +23,7 @@
     if (header) header.innerHTML = `
       <div class="announcement">Thiết kế dễ dàng · <strong>Nhận báo giá từ xưởng bao bì phù hợp</strong> · Tạm giữ thanh toán đến khi nghiệm thu</div>
       <nav class="site-nav" aria-label="Điều hướng chính">
-        <a class="brand-logo" href="index.html" aria-label="E-PACK, về trang chủ"><span class="brand-logo-mark" aria-hidden="true">E</span><span class="brand-logo-name">E-PACK</span></a>
+        <a class="brand-logo" href="index.html" aria-label="E-PACK, về trang chủ"><img class="brand-logo-image" src="img/logo.jpg" alt=""></a>
         <div class="nav-links">
           <a href="category.html">Tìm bao bì</a><a href="product-detail.html?id=box-1&amp;studio=1">Thiết kế từ đầu</a><a href="index.html#flash-sale">Ưu đãi</a>
           <a href="account.html" id="roleDashboardLink">Đơn hàng</a><a href="admin-dashboard.html">Quản trị</a>
@@ -39,7 +39,7 @@
         <div class="wrap">
           <div class="footer-grid">
             <section class="footer-column footer-company" aria-label="Thông tin E-PACK">
-              <a class="brand-logo brand-logo-inverse" href="index.html" aria-label="E-PACK, về trang chủ"><span class="brand-logo-mark" aria-hidden="true">E</span><span class="brand-logo-name">E-PACK</span></a>
+              <a class="brand-logo brand-logo-inverse" href="index.html" aria-label="E-PACK, về trang chủ"><img class="brand-logo-image" src="img/logo.jpg" alt=""></a>
               <ul class="footer-contact">
                 <li><span aria-hidden="true">♙</span><span>Người đại diện: Nguyễn Văn A</span></li>
                 <li><span aria-hidden="true">▤</span><span>Công ty TNHH Thương mại E-PACK Việt Nam</span></li>

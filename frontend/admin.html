@@ -7,7 +7,7 @@
   <title>Quản trị E-PACK — Marketplace bao bì</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=Fraunces:opsz,wght@9..144,600;9..144,700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&subset=vietnamese&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="css/site.css">
 </head>
 <body>
@@ -19,12 +19,12 @@
       <div class="dashboard-kpis">
         <article class="kpi"><span>Doanh thu tháng</span><strong id="kpiRevenue"></strong><small class="muted">Từ đơn đã hoàn thành</small></article>
         <article class="kpi"><span>Tổng đơn hàng</span><strong id="kpiOrders"></strong><small class="muted">Toàn bộ trạng thái</small></article>
-        <article class="kpi"><span>Sản phẩm bán chạy nhất</span><strong id="kpiBest" style="font:600 15px 'Be Vietnam Pro',Arial,sans-serif"></strong><small class="muted" id="kpiBestCount"></small></article>
+        <article class="kpi"><span>Sản phẩm bán chạy nhất</span><strong id="kpiBest" style="font:600 15px var(--font-family-base)"></strong><small class="muted" id="kpiBestCount"></small></article>
         <article class="kpi"><span>Tỷ lệ hoàn thành</span><strong id="kpiCompletion"></strong><small class="muted">Đơn hàng hoàn tất</small></article>
       </div>
       <div class="admin-grid" style="margin-top:14px">
-        <section class="panel"><div class="section-head"><div><h2 style="font:600 14px 'Be Vietnam Pro',Arial,sans-serif">Giá trị đơn theo tháng</h2><p>Giá trị đơn hàng trong 6 tháng gần nhất.</p></div></div><div class="bar-chart" id="revenueChart" role="img" aria-label="Biểu đồ giá trị đơn theo tháng"></div></section>
-        <section class="panel"><div class="section-head"><div><h2 style="font:600 14px 'Be Vietnam Pro',Arial,sans-serif">Trạng thái đơn hàng</h2><p>Phân bổ theo tiến độ hiện tại.</p></div></div><div class="order-bars" id="statusChart"></div></section>
+        <section class="panel"><div class="section-head"><div><h2 style="font:600 14px var(--font-family-base)">Giá trị đơn theo tháng</h2><p>Giá trị đơn hàng trong 6 tháng gần nhất.</p></div></div><div class="bar-chart" id="revenueChart" role="img" aria-label="Biểu đồ giá trị đơn theo tháng"></div></section>
+        <section class="panel"><div class="section-head"><div><h2 style="font:600 14px var(--font-family-base)">Trạng thái đơn hàng</h2><p>Phân bổ theo tiến độ hiện tại.</p></div></div><div class="order-bars" id="statusChart"></div></section>
       </div>
     </section>
 

@@ -1,10 +1,10 @@
-:root{color-scheme:light;--color-primary:#1B4332;--color-secondary:#A67C52;--color-bg-page:#F8F6F0;--color-bg-card:#FFFFFF;--color-border:#E5E7EB;--color-text-main:#1F2937;--green:var(--color-primary);--green-hover:#143528;--mint:#edf3ef;--mint-line:#cbd8d0;--green-ink:var(--color-primary);--ink:var(--color-text-main);--muted:#64748B;--line:var(--color-border);--surface:var(--color-bg-card);--page:var(--color-bg-page);--danger:#DC2626;--radius:12px;--shadow:0 12px 32px #0f172a10}
+:root{color-scheme:light;--color-primary:#1B4332;--color-secondary:#A67C52;--color-bg-page:#F8F6F0;--color-bg-card:#FFFFFF;--color-border:#E5E7EB;--color-text-main:#1F2937;--font-family-base:'Inter',Arial,sans-serif;--green:var(--color-primary);--green-hover:#143528;--mint:#edf3ef;--mint-line:#cbd8d0;--green-ink:var(--color-primary);--ink:var(--color-text-main);--muted:#64748B;--line:var(--color-border);--surface:var(--color-bg-card);--page:var(--color-bg-page);--danger:#DC2626;--radius:12px;--shadow:0 12px 32px #0f172a10}
 *,*::before,*::after{box-sizing:border-box}
 [hidden]{display:none!important}
 html{scroll-behavior:smooth;scroll-padding-top:82px}
-body{margin:0;background:var(--page);color:var(--ink);font:400 14px/1.6 'Be Vietnam Pro',Arial,sans-serif}
+body{margin:0;background:var(--page);color:var(--ink);font:400 14px/1.6 var(--font-family-base)}
 h1,h2,h3,p{margin-top:0}
-h1,h2,h3{font-family:Fraunces,Georgia,serif;letter-spacing:-.025em}
+h1,h2,h3{font-family:var(--font-family-base);letter-spacing:-.025em}
 a{color:inherit;text-decoration:none}
 img{display:block;max-width:100%}
 button,input,select,textarea{font:inherit}
@@ -13,11 +13,9 @@ button{color:inherit}
 .announcement{background:var(--color-primary);color:#D1FAE5;padding:7px 16px;text-align:center;font-size:11px}
 .announcement strong{color:#fff}
 .site-nav{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:22px;border-bottom:1px solid var(--line);background:#fffffff0;padding:11px max(20px,calc((100vw - 1180px)/2));backdrop-filter:blur(12px)}
-.brand-logo{display:inline-flex;flex:none;align-items:center;gap:9px;color:var(--green-ink);font-size:18px;font-weight:700;letter-spacing:-.04em}
-.brand-logo-mark{display:grid;place-items:center;width:34px;height:34px;border:1px solid #1B43321f;border-radius:10px;background:var(--mint);color:var(--color-primary);font-size:17px}
-.brand-logo-name{line-height:1}
+.brand-logo{display:inline-flex;flex:none;align-items:center}
+.brand-logo-image{display:block;width:132px;height:40px;border-radius:4px;background:var(--color-bg-page);object-fit:contain}
 .brand-logo-inverse{color:#fff}
-.brand-logo-inverse .brand-logo-mark{border-color:#ffffff40;background:#ffffff14;color:#fff}
 .nav-links{display:flex;align-items:center;gap:18px;margin-left:auto}
 .nav-links a{color:#475569;font-size:12px}
 .nav-links a:hover,.link-green{color:var(--green-ink)}
@@ -46,7 +44,7 @@ button{color:inherit}
 .site-footer{position:relative;z-index:0;margin-top:64px;background:var(--color-primary);padding:48px 0 0;color:#fff}
 .footer-grid{display:grid;grid-template-columns:1.35fr 1fr 1fr 1.25fr;gap:30px;padding-bottom:34px}
 .footer-column{display:flex;min-width:0;flex-direction:column;align-items:flex-start;gap:10px}
-.footer-column h2,.footer-column h3{margin:0 0 5px;color:#fff;font:600 13px/1.4 'Be Vietnam Pro',Arial,sans-serif;letter-spacing:0}
+.footer-column h2,.footer-column h3{margin:0 0 5px;color:#fff;font:600 13px/1.4 var(--font-family-base);letter-spacing:0}
 .footer-column h3{margin:9px 0 0;font-size:10px}
 .footer-column>a:not(.brand-logo){color:#ffffffcc;font-size:10px;transition:color .16s}
 .footer-column>a:not(.brand-logo):hover,.footer-contact a:hover,.footer-bottom a:hover{color:#fff}
@@ -89,7 +87,7 @@ button{color:inherit}
 .favorite-btn[aria-pressed=true]{border-color:#FDA4AF;background:#FFF1F2;color:#E11D48}
 .product-copy{padding:12px}
 .product-tag{display:inline-flex;border:1px solid var(--mint-line);border-radius:999px;background:var(--mint);padding:3px 8px;color:var(--green-ink);font-size:9px;font-weight:600}
-.product-title{margin:7px 0 4px;font:600 14px 'Be Vietnam Pro',Arial,sans-serif;letter-spacing:-.02em}
+.product-title{margin:7px 0 4px;font:600 14px var(--font-family-base);letter-spacing:-.02em}
 .product-rating{color:#A16207;font-size:10px}
 .product-rating span{color:var(--muted)}
 .product-price-row{display:flex;align-items:baseline;gap:7px;flex-wrap:wrap;margin:7px 0 10px}
@@ -133,7 +131,7 @@ tbody tr:last-child td{border-bottom:0}
 .modal{width:min(600px,calc(100% - 24px));max-height:90vh;overflow:auto;border:1px solid var(--line);border-radius:16px;background:#fff;padding:0;box-shadow:0 25px 80px #0f172a40}
 .modal::backdrop{background:#0f172a80;backdrop-filter:blur(3px)}
 .modal-head{position:sticky;top:0;z-index:2;display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--line);background:#fffffff2;padding:13px 17px}
-.modal-head h2{margin:0;font:600 16px 'Be Vietnam Pro',Arial,sans-serif}
+.modal-head h2{margin:0;font:600 16px var(--font-family-base)}
 .modal-body{padding:17px}
 .login-modal{width:min(420px,calc(100% - 24px))}
 .login-tabs{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:16px;border-radius:10px;background:#f8fafc;padding:4px}
@@ -183,7 +181,7 @@ tbody tr:last-child td{border-bottom:0}
 .hero-copy{max-width:550px;color:#526357;font-size:13px}
 .hero-actions{display:flex;flex-wrap:wrap;gap:9px;margin-top:18px}
 .hero-visual{position:relative}
-.hero-visual img{width:100%;height:250px;object-fit:cover;object-position:12% center;border:1px solid #D5E9DD;border-radius:18px;box-shadow:0 20px 50px #14532d1c}
+.hero-visual img{width:100%;height:250px;object-fit:contain;object-position:center;background:var(--color-bg-page);border:1px solid #D5E9DD;border-radius:18px;box-shadow:0 20px 50px #14532d1c}
 .hero-note{position:absolute;right:12px;bottom:14px;border:1px solid var(--line);border-radius:11px;background:#fff;padding:10px 13px;box-shadow:var(--shadow)}
 .hero-note b{display:block;font-size:11px}
 .hero-note span{color:var(--muted);font-size:9px}
@@ -201,14 +199,18 @@ tbody tr:last-child td{border-bottom:0}
 .voucher-campaign-card p{flex:1;margin:0;font-size:11px}
 .voucher-campaign-card .btn{margin-top:5px}
 .voucher-suggestions{display:flex;flex-wrap:wrap;gap:6px;margin:-3px 0 8px}
-.voucher-chip{border:1px solid var(--line);border-radius:999px;background:var(--mint);color:var(--color-primary);padding:5px 9px;font:600 10px 'Be Vietnam Pro',Arial,sans-serif;cursor:pointer}
+.voucher-chip{border:1px solid var(--line);border-radius:999px;background:var(--mint);color:var(--color-primary);padding:5px 9px;font:600 10px var(--font-family-base);cursor:pointer}
 .category-tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.category-tile{display:grid;grid-template-columns:minmax(0,.85fr) minmax(0,1.35fr);align-items:center;gap:12px;min-height:154px;padding:14px}
+.category-tile-image{width:100%;height:124px;border-radius:8px;background:var(--color-bg-page);object-fit:contain}
+.category-tile-copy .product-tag{margin-bottom:3px}
+.category-tile-copy h3{margin:8px 0 4px;font-size:17px}
 .category-layout{display:grid;grid-template-columns:245px minmax(0,1fr);gap:22px;padding-bottom:50px}
 .filter-sidebar{align-self:start;position:sticky;top:78px;border:1px solid var(--line);border-radius:var(--radius);background:#fff;padding:15px}
 .filter-block{padding:12px 0;border-bottom:1px solid var(--line)}
 .filter-block:first-of-type{padding-top:2px}
 .filter-block:last-child{border-bottom:0}
-.filter-block h3{margin:0 0 9px;font:600 11px 'Be Vietnam Pro',Arial,sans-serif;letter-spacing:0}
+.filter-block h3{margin:0 0 9px;font:600 11px var(--font-family-base);letter-spacing:0}
 .filter-options{display:grid;gap:6px}
 .check-row{display:flex;align-items:flex-start;gap:7px;color:#475569;font-size:10px}
 .check-row input{width:14px;height:14px;margin:1px 0 0;accent-color:var(--green)}
@@ -230,13 +232,13 @@ tbody tr:last-child td{border-bottom:0}
 .upload-area label{color:var(--green-ink);font-size:11px;font-weight:600;cursor:pointer}
 .upload-area p{margin:5px 0 0;color:var(--muted);font-size:9px}
 .upload-area input{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0)}
-.detail-info h1{margin:9px 0 5px;font:600 23px 'Be Vietnam Pro',Arial,sans-serif;letter-spacing:-.02em}
-.product-selector{width:100%;border:1px solid var(--mint-line);border-radius:11px;background:var(--mint);padding:10px 38px 10px 13px;color:var(--green-ink);font:600 clamp(21px,2.4vw,27px) 'Be Vietnam Pro',Arial,sans-serif;letter-spacing:-.03em;cursor:pointer}
+.detail-info h1{margin:9px 0 5px;font:600 23px var(--font-family-base);letter-spacing:-.02em}
+.product-selector{width:100%;border:1px solid var(--mint-line);border-radius:11px;background:var(--mint);padding:10px 38px 10px 13px;color:var(--green-ink);font:600 clamp(21px,2.4vw,27px) var(--font-family-base);letter-spacing:-.03em;cursor:pointer}
 .detail-preview.is-blank{display:grid;place-items:center;background:linear-gradient(145deg,#f1f8e9,#fff)}
 .detail-preview.is-blank>img#productImage{width:100%;height:100%;object-fit:contain;padding:22px}
 .detail-description{color:var(--muted);font-size:11px}
-.detail-price{margin:12px 0;color:var(--green-ink);font:700 26px Fraunces,Georgia,serif}
-.detail-price small{font:400 10px 'Be Vietnam Pro',Arial,sans-serif}
+.detail-price{margin:12px 0;color:var(--green-ink);font:700 26px var(--font-family-base)}
+.detail-price small{font:400 10px var(--font-family-base)}
 .config-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:14px 0}
 .detail-tabs{border-bottom:1px solid var(--line);display:flex;gap:15px;margin-top:25px}
 .detail-tabs button{border:0;border-bottom:2px solid transparent;background:transparent;padding:10px 2px;color:var(--muted);font-size:11px;cursor:pointer}
@@ -250,7 +252,7 @@ tbody tr:last-child td{border-bottom:0}
 .cart-items{display:grid;gap:11px}
 .cart-item{display:grid;grid-template-columns:100px minmax(0,1fr) auto;gap:13px;border:1px solid var(--line);border-radius:var(--radius);background:white;padding:12px}
 .cart-item img{width:100px;height:88px;border-radius:8px;object-fit:cover}
-.cart-item h3{margin:0 0 4px;font:600 12px 'Be Vietnam Pro',Arial,sans-serif}
+.cart-item h3{margin:0 0 4px;font:600 12px var(--font-family-base)}
 .cart-item p{margin:2px 0;color:var(--muted);font-size:9px}
 .quantity-control{display:flex;align-items:center;gap:5px;margin-top:7px}
 .quantity-control button{width:25px;height:25px;border:1px solid var(--line);border-radius:6px;background:#fff;cursor:pointer}
@@ -271,7 +273,7 @@ tbody tr:last-child td{border-bottom:0}
 .dashboard-kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
 .kpi{border:1px solid var(--line);border-radius:var(--radius);background:#fff;padding:15px}
 .kpi span{display:block;color:var(--muted);font-size:9px}
-.kpi strong{display:block;margin:5px 0;color:var(--green-ink);font:700 22px Fraunces,Georgia,serif}
+.kpi strong{display:block;margin:5px 0;color:var(--green-ink);font:700 22px var(--font-family-base)}
 .admin-grid{display:grid;grid-template-columns:1.15fr .85fr;gap:14px}
 .bar-chart{display:grid;grid-template-columns:repeat(6,1fr);align-items:end;gap:11px;height:180px;border-bottom:1px solid var(--line);padding:12px 5px 0}
 .bar-item{display:flex;height:100%;flex-direction:column;align-items:center;justify-content:flex-end;gap:5px}
@@ -296,7 +298,7 @@ tbody tr:last-child td{border-bottom:0}
 .dashboard-card-list{display:grid;gap:13px}
 .dashboard-card{border:1px solid var(--line);border-radius:12px;background:#fff;padding:15px}
 .dashboard-card-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:10px}
-.dashboard-card h3{margin:3px 0 0;font:600 14px 'Be Vietnam Pro',Arial,sans-serif;letter-spacing:-.02em}
+.dashboard-card h3{margin:3px 0 0;font:600 14px var(--font-family-base);letter-spacing:-.02em}
 .rfq-status[data-status="Pending"]{background:#FEF3C7;color:#92400E}
 .rfq-status[data-status="Quoted"]{background:#DBEAFE;color:#1D4ED8}
 .rfq-status[data-status="Accepted"]{background:var(--mint);color:var(--green-ink)}
@@ -322,12 +324,12 @@ tbody tr:last-child td{border-bottom:0}
 .design-card{overflow:hidden;border:1px solid var(--line);border-radius:12px;background:white}
 .design-card>img{width:100%;height:130px;object-fit:cover;background:var(--mint)}
 .design-card>div{padding:12px}
-.design-card h3{margin:7px 0 4px;font:600 12px 'Be Vietnam Pro',Arial,sans-serif}
+.design-card h3{margin:7px 0 4px;font:600 12px var(--font-family-base)}
 .design-card p{margin:0 0 10px}
 .design-card .btn{width:100%}
 @media(max-width:980px){.product-grid,.product-grid.compact,.flash-products,.category-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}.category-layout{grid-template-columns:210px minmax(0,1fr)}.dashboard-kpis{grid-template-columns:repeat(2,1fr)}.admin-grid{grid-template-columns:1fr}.register-layout{grid-template-columns:1fr}.login-card{position:static}}
 @media(max-width:680px){.wrap{width:calc(100% - 28px)}.site-nav{gap:10px;padding:9px 14px}.nav-links{display:none}.nav-actions{margin-left:auto}.nav-actions .desktop-link{display:none}.hero{padding:35px 0 28px}.hero-grid{grid-template-columns:1fr;gap:23px}.hero h1{font-size:37px}.hero-visual img{height:150px}.hero-note{right:8px}.section{padding:32px 0}.section-head{align-items:flex-start;flex-direction:column}.category-layout{grid-template-columns:1fr}.filter-sidebar{position:static}.filter-block{padding:9px 0}.filter-options{grid-template-columns:repeat(2,minmax(0,1fr))}.search-sort{flex-direction:column}.search-sort select{width:100%}.detail-layout{grid-template-columns:1fr}.detail-preview,.detail-preview>img{min-height:260px}.cart-layout{grid-template-columns:1fr}.summary-card{position:static}.account-layout{grid-template-columns:1fr}.account-tabs{grid-template-columns:repeat(2,1fr)}.related-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.flash-strip{grid-template-columns:1fr}.footer-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:26px 18px}.footer-bottom{align-items:flex-start;flex-direction:column;justify-content:center;padding:13px 0}.cart-item{grid-template-columns:74px minmax(0,1fr)}.cart-item img{width:74px;height:74px}.cart-item-total{grid-column:2;text-align:left}.order-bar{grid-template-columns:90px 1fr 25px}.dashboard-layout{grid-template-columns:1fr}.dashboard-tabs{position:static;grid-template-columns:1fr}.dashboard-heading{align-items:flex-start;flex-direction:column}.design-card-grid{grid-template-columns:1fr}.order-stepper li small{font-size:8px}}
-@media(max-width:420px){.footer-grid{grid-template-columns:1fr;gap:24px}.footer-column{max-width:340px}.footer-bottom nav{flex-wrap:wrap}.site-footer{padding-top:36px}}
+@media(max-width:420px){.category-tiles{grid-template-columns:1fr}.footer-grid{grid-template-columns:1fr;gap:24px}.footer-column{max-width:340px}.footer-bottom nav{flex-wrap:wrap}.site-footer{padding-top:36px}}
 @media(max-width:390px){.product-grid,.product-grid.compact,.flash-products,.category-tiles{grid-template-columns:1fr}.form-grid,.config-grid{grid-template-columns:1fr}.dashboard-kpis{grid-template-columns:1fr 1fr}.related-grid{grid-template-columns:1fr}.hero h1{font-size:33px}.detail-tabs{gap:8px}.detail-tabs button{font-size:10px}}
 @media(max-width:680px){.chat-launcher{right:24px;bottom:24px;min-height:48px;padding-inline:14px}.chat-panel{right:12px;left:12px;bottom:86px;width:auto;height:min(480px,calc(100dvh - 102px))}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
