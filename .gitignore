@@ -1,10 +1,12 @@
 js/config.js
 frontend/js/config.js
+**/config.local.js
 .env
 .env.*
 !.env.example
 appsettings.Development.json
 **/appsettings.Development.json
+**/appsettings.*.json
 backend/bin/
 backend/obj/
 .vs/
@@ -15,3 +17,7 @@ docs/
 !docs/
 docs/*
 !docs/guide.md
+!docs/AI_AGENT_PLAYBOOK.md
+!docs/INTEGRATION_STATUS.md
+!docs/DATABASE_SCHEMA_REPORT.md
+!docs/NODE_PYTHON_PLAYBOOK.md

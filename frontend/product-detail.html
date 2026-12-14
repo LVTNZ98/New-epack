@@ -24,6 +24,7 @@
             </div>
             <img id="productImage" src="img/packaging-box.jpg" alt="Mẫu bao bì">
             <img class="detail-logo" id="logoPreview" alt="Logo xem trước" hidden>
+            <img class="detail-logo-company" id="epackLogoPreview" src="img/epack-logo.png" alt="Logo E-PACK" hidden>
             <div class="preview3d-viewport" id="preview3DViewer" aria-label="Mô hình bao bì 3D" hidden></div>
             <button class="preview-reset" id="reset3DView" type="button" hidden>↺ Đặt lại góc nhìn</button>
             <span class="preview3d-hint" id="preview3DHint" hidden>🖱️ Kéo chuột để xoay 360° • Cuộn chuột để phóng to/thu nhỏ</span>
@@ -34,6 +35,12 @@
             <p>Kéo thả logo lên đây · File PNG/SVG tối đa 250 KB để xem trước · AI cần chuyển định dạng</p>
             <div class="file-name" id="logoFileName" aria-live="polite"></div>
           </div>
+          <fieldset class="logo-policy" id="logoPolicy" hidden>
+            <legend>Logo E-PACK <span class="required-mark">Bắt buộc chọn</span></legend>
+            <label><input id="keepEpackLogo" type="radio" name="epackLogoPolicy" value="keep" required> Giữ logo E-PACK</label>
+            <label><input id="removeEpackLogo" type="radio" name="epackLogoPolicy" value="remove" required> Tháo logo E-PACK · <span id="logoRemovalFeeOption"></span></label>
+            <p>Nếu tải logo riêng, logo E-PACK vẫn được giữ và thu nhỏ ở góc thiết kế.</p>
+          </fieldset>
         </div>
         <section class="detail-info">
           <span class="product-tag" id="productCategory"></span>
@@ -54,6 +61,7 @@
             <span class="small" id="priceLabel" style="color:var(--green-ink)">Tổng giá dự kiến theo số lượng</span>
             <strong id="totalPrice" style="display:block;color:var(--green-ink);font:700 23px var(--font-family-base)"></strong>
             <span id="unitEstimate" class="small" style="color:var(--muted)"></span>
+            <span id="logoRemovalEstimate" class="small" style="display:block;color:var(--muted)" hidden></span>
           </div>
           <div class="admin-actions" style="margin-top:12px">
             <button class="btn btn-primary" id="addToCart" type="button">Thêm vào giỏ hàng</button>
@@ -93,7 +101,7 @@
     </form>
   </dialog>
   <div id="siteFooter"></div><div id="aiWidget"></div>
-  <script src="js/businessRules/authRules.js"></script><script src="js/businessRules/pricingRules.js"></script><script src="js/businessRules/rfqOrderRules.js"></script><script src="js/businessRules/index.js"></script><script src="js/mockDb.js"></script><script src="js/store.js"></script><script src="js/app.js"></script><script src="js/apiService.js"></script><script src="js/preview3d.js"></script>
+  <script src="js/businessRules/authRules.js"></script><script src="js/businessRules/pricingRules.js"></script><script src="js/businessRules/rfqOrderRules.js"></script><script src="js/businessRules/matchingRules.js"></script><script src="js/businessRules/index.js"></script><script src="js/mockDb.js"></script><script src="js/store.js"></script><script src="js/app.js"></script><script src="js/apiService.js"></script><script src="js/preview3d.js"></script>
   <script>
     (function(){
       const store=window.EPackStore,ui=window.EPackUI;
@@ -102,6 +110,7 @@
       const studio=params.get('studio')==='1';
       const categories=store.getCategories();
       const products=store.getProducts();
+      const epackLogoUrl='img/epack-logo.png';
       let product=store.getProduct(params.get('id'));
       if(!product||product.active===false)product=products.find(item=>item.active!==false)||products[0];
       let logoData='',logoName='',previewMode='2d',viewer3d=null,threeLoadPromise=null,last3DErrorAt=0;
@@ -114,15 +123,14 @@
         tube:['Cán mờ','Cán bóng','Ép kim','Phủ UV'],
         label:['Cán mờ','Cán bóng','Phủ UV','Bế demi','Cán màng']
       };
-      const blankArt={
-        box:'<path d="M92 132 200 82l108 50v132l-108 50-108-50z" fill="#fff" stroke="#9db99b" stroke-width="4"/><path d="M200 82v232M92 132l108 52 108-52M92 264l108-50 108 50" fill="none" stroke="#b4c9ae" stroke-width="3"/><path d="m151 105 108 50v58l-108 50z" fill="#fbfdf8" stroke="#d4e2cc" stroke-width="2"/>',
-        bag:'<path d="M118 146h164l-13 165H131z" fill="#fff" stroke="#9db99b" stroke-width="4"/><path d="M157 146v-28a43 43 0 0 1 86 0v28" fill="none" stroke="#9db99b" stroke-width="7"/><path d="M132 167h136" stroke="#d4e2cc" stroke-width="3"/>',
-        tube:'<ellipse cx="200" cy="111" rx="72" ry="25" fill="#fff" stroke="#9db99b" stroke-width="4"/><path d="M128 111v158c0 14 32 25 72 25s72-11 72-25V111" fill="#fff" stroke="#9db99b" stroke-width="4"/><ellipse cx="200" cy="269" rx="72" ry="25" fill="#fbfdf8" stroke="#9db99b" stroke-width="4"/><path d="M128 130c0 14 32 25 72 25s72-11 72-25" fill="none" stroke="#d4e2cc" stroke-width="3"/>',
-        label:'<rect x="94" y="115" width="212" height="170" rx="14" fill="#fff" stroke="#9db99b" stroke-width="4"/><rect x="108" y="129" width="184" height="142" rx="8" fill="none" stroke="#d4e2cc" stroke-width="3" stroke-dasharray="8 7"/>'
+      const dielineImages={
+        box:'img/dieline-box.png',
+        label:'img/dieline-label.png',
+        tube:'img/dieline-tube.png',
+        bag:'img/dieline-bag.png'
       };
       function blankImage(category){
-        const svg=`<svg xmlns="http://www.w3.org/2000/svg" width="400" height="400" viewBox="0 0 400 400"><rect width="400" height="400" rx="24" fill="#f1f8e9"/><ellipse cx="200" cy="330" rx="126" ry="18" fill="#dfead7"/>${blankArt[category]||blankArt.box}</svg>`;
-        return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+        return dielineImages[category]||dielineImages.box;
       }
       function setOptions(select,values,placeholder){
         select.innerHTML=`<option value="">${placeholder}</option>${values.map(value=>`<option value="${ui.escape(value)}">${ui.escape(value)}</option>`).join('')}`;
@@ -144,6 +152,8 @@
         const finishOptions=studio?finishesByCategory[product.category]:['Cán mờ','Cán bóng','Ép kim','Phủ UV'];
         if(studio){
           $('length').value='';$('width').value='';$('height').value='';
+          $('keepEpackLogo').checked=false;
+          $('removeEpackLogo').checked=false;
           setOptions($('material'),materialOptions,'-- Chọn chất liệu --');
           setOptions($('finish'),finishOptions,'-- Chọn quy cách gia công --');
           $('quantity').value='';
@@ -175,9 +185,12 @@
         $('productMeta').hidden=blank;
         $('productName').hidden=studio;
         $('productSelector').hidden=!studio;
+        $('logoPolicy').hidden=!studio;
         $('tabReviewsButton').hidden=studio;
         $('tabReviews').hidden=studio;
         $('priceLabel').textContent=studio?'Giá dự kiến':'Tổng giá dự kiến theo số lượng';
+        $('logoRemovalFeeOption').textContent=`+${ui.money(window.EPackBusinessRules.pricing.LOGO_REMOVAL_FEE)}/đơn`;
+        $('logoRemovalEstimate').hidden=true;
         $('addToCart').disabled=false;
         $('requestQuote').disabled=false;
         setConfigFields();
@@ -186,6 +199,7 @@
           :[['Danh mục',product.categoryName],['Kiểu dáng',product.style],['Chất liệu tham khảo',product.material],['Gia công tham khảo',product.finish],['Định lượng',`${product.gsm} gsm`],['Kích thước mẫu',`${product.dimensions.join(' × ')} mm`]];
         $('specTable').innerHTML=specs.map(([label,value])=>`<tr><th>${ui.escape(label)}</th><td>${ui.escape(value)}</td></tr>`).join('');
         updatePrice();
+        updateBrandPreviews();
         renderRelated();
       }
       function renderRelated(){
@@ -194,7 +208,15 @@
         $('relatedProducts').innerHTML=related.map(item=>ui.productCard(item)).join('')||'<div class="empty-state">Chưa có gợi ý sản phẩm liên quan.</div>';
       }
       function sync3DPreview(){
-        if(viewer3d)window.EPackPreview3D.update3DModel(product.category,currentConfig().dimensions,$('material').value,logoData);
+        if(viewer3d)window.EPackPreview3D.update3DModel(product.category,currentConfig().dimensions,$('material').value,logoData,epackLogoUrl,$('removeEpackLogo').checked,Boolean(logoName));
+      }
+      function updateBrandPreviews(){
+        const hasUserLogo=Boolean(logoName);
+        const removeEpackLogo=studio&&$('removeEpackLogo').checked;
+        $('detailPreview').classList.toggle('has-user-logo',hasUserLogo);
+        $('detailPreview').classList.toggle('epack-logo-removed',removeEpackLogo);
+        $('epackLogoPreview').hidden=!studio||removeEpackLogo||previewMode==='3d';
+        $('logoPreview').hidden=!logoData||previewMode==='3d';
       }
       function loadClassicScript(url){
         return new Promise((resolve,reject)=>{
@@ -262,6 +284,7 @@
         $('preview3DViewer').hidden=!is3d;
         $('reset3DView').hidden=!is3d;
         $('preview3DHint').hidden=!is3d;
+        updateBrandPreviews();
         if(viewer3d){
           viewer3d.setActive(is3d);
           if(is3d)sync3DPreview();
@@ -294,26 +317,30 @@
         else if(studio&&product.category==='label')dimensions=[Number($('length').value),Number($('width').value),1];
         else dimensions=[$('length').value,$('width').value,$('height').value].map(Number);
         if(!studio)dimensions=dimensions.map((value,index)=>Math.max(index===2?1:10,value||product.dimensions[index]));
-        return {dimensions,material:$('material').value,finish:$('finish').value,quantity:Number($('quantity').value),logoName,logoData};
+        return {dimensions,material:$('material').value,finish:$('finish').value,quantity:Number($('quantity').value),logoName,logoData,removeEpackLogo:$('removeEpackLogo').checked};
       }
       function updatePrice(){
         const config=currentConfig();
         sync3DPreview();
-        const valid=!studio||(dimensionsAreValid()&&config.material&&config.finish&&config.quantity>0);
+        const valid=!studio||(dimensionsAreValid()&&config.material&&config.finish&&config.quantity>0&&document.querySelector('input[name="epackLogoPolicy"]:checked'));
         $('addToCart').disabled=!valid;
         $('requestQuote').disabled=!valid;
         if(!valid){
           $('unitPrice').textContent='0đ';
           $('totalPrice').textContent='0đ';
-          $('unitEstimate').textContent='Vui lòng chọn đủ thông số để tính giá dự kiến.';
+          $('unitEstimate').textContent='Vui lòng chọn đủ thông số và phương án logo để tính giá dự kiến.';
+          $('logoRemovalEstimate').hidden=true;
           return;
         }
         const result=store.pricing({productId:product.id,quantity:config.quantity,config});
         $('unitPrice').textContent=`${ui.money(result.unit)}`;
-        $('totalPrice').textContent=ui.money(result.total);
+        $('totalPrice').textContent=ui.money(result.totalWithLogoRemovalFee);
         $('unitEstimate').textContent=`${config.quantity.toLocaleString('vi-VN')} sản phẩm · ${ui.money(result.unit)} / sản phẩm`;
+        $('logoRemovalEstimate').hidden=!result.logoRemovalFee;
+        $('logoRemovalEstimate').textContent=result.logoRemovalFee?`Đã gồm phí tháo logo E-PACK ${ui.money(result.logoRemovalFee)} (tính 1 lần/đơn).`:'';
       }
       ['length','width','height','material','quantity','finish'].forEach(id=>$(id).addEventListener('input',updatePrice));
+      $('logoPolicy').addEventListener('change',()=>{updateBrandPreviews();updatePrice();});
       $('addToCart').addEventListener('click',()=>{
         const config=currentConfig();
         store.addToCart(product.id,config);
@@ -325,7 +352,8 @@
       $('closeRfqDialog').addEventListener('click',()=>rfqDialog.close());
       $('requestQuote').addEventListener('click',()=>{
         const config=currentConfig();
-        $('rfqSummary').textContent=`${product.name} · ${config.dimensions.join(' × ')} mm · ${config.material} · ${config.quantity.toLocaleString('vi-VN')} sản phẩm`;
+        const logoRemovalFee=ui.money(window.EPackBusinessRules.pricing.LOGO_REMOVAL_FEE);
+        $('rfqSummary').textContent=`${product.name} · ${config.dimensions.join(' × ')} mm · ${config.material} · ${config.quantity.toLocaleString('vi-VN')} sản phẩm · ${config.removeEpackLogo?`Tháo logo E-PACK (+${logoRemovalFee}/đơn)`:'Giữ logo E-PACK'}`;
         $('rfqNeededBy').value='';
         $('rfqNotes').value='';
         rfqDialog.showModal();
@@ -337,10 +365,13 @@
           const rfq=await window.EPackApiService.createRfq({
             productId:product.id,
             productName:product.name,
+            productCategory:product.category,
+            minOrderQuantity:product.minOrderQuantity,
             dimensions:{length:config.dimensions[0],width:config.dimensions[1],height:config.dimensions[2]},
             material:config.material,
             finish:config.finish,
             quantity:config.quantity,
+            removeEpackLogo:config.removeEpackLogo,
             neededBy:$('rfqNeededBy').value,
             notes:$('rfqNotes').value.trim()
           });
@@ -357,6 +388,7 @@
         logoName=file.name;
         $('logoFileName').textContent=previewable?`Đã tải: ${file.name}`:`Đã chọn: ${file.name} · Chuyển PNG/SVG để xem trước`;
         $('logoPreview').hidden=true;logoData='';
+        updateBrandPreviews();
         sync3DPreview();
         if(!previewable)return;
         if(file.size>250000){$('logoFileName').textContent='Logo lớn hơn 250 KB, vui lòng tối ưu file trước khi tải.';logoName='';return;}
@@ -364,7 +396,8 @@
         reader.onerror=()=>ui.toast('Không thể đọc file logo này.',true);
         reader.onload=()=>{
           logoData=String(reader.result);
-          $('logoPreview').src=logoData;$('logoPreview').hidden=previewMode==='3d';
+          $('logoPreview').src=logoData;
+          updateBrandPreviews();
           sync3DPreview();
           store.saveLogo({name:logoName,productId:product.id,data:logoData});
         };

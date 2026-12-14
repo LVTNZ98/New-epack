@@ -21,6 +21,8 @@
       buyerName,
       productId: input.productId || '',
       productName: input.productName,
+      productCategory: input.productCategory || input.category || '',
+      minOrderQuantity: Number(input.minOrderQuantity) || 0,
       dimensions: {
         length: Number(input.dimensions?.length) || 0,
         width: Number(input.dimensions?.width) || 0,
@@ -29,6 +31,8 @@
       material: input.material || '',
       finish: input.finish || '',
       quantity: Number(input.quantity),
+      removeEpackLogo: input.removeEpackLogo === true,
+      logoRemovalFee: input.removeEpackLogo ? window.EPackPricingRules.LOGO_REMOVAL_FEE : 0,
       neededBy: input.neededBy || '',
       notes: input.notes || '',
       status: 'Pending',
@@ -47,6 +51,14 @@
       id: makeId('BID'),
       supplierId: supplier.id,
       supplierName: supplier.name,
+      workshop: {
+        supportedCategories: Array.isArray(supplier.supportedCategories) ? supplier.supportedCategories : [],
+        monthlyCapacity: Number(supplier.monthlyCapacity) || 0,
+        monthlyUsed: Number(supplier.monthlyUsed) || 0,
+        minimumOrderQuantity: Number(supplier.minimumOrderQuantity) || 0,
+        isVerified: supplier.isVerified === true,
+        region: supplier.region || ''
+      },
       unitPrice: Number(bidInput.unitPrice),
       leadTimeDays: Number(bidInput.leadTimeDays),
       notes: bidInput.notes || ''
@@ -56,6 +68,7 @@
   function createOrder(rfq, bid) {
     if (!rfq || rfq.status !== 'Quoted') throw new Error('Yêu cầu này không còn ở trạng thái chờ chốt báo giá.');
     if (!bid) throw new Error('Không tìm thấy báo giá đã chọn.');
+    const logoRemovalFee=rfq.removeEpackLogo?window.EPackPricingRules.LOGO_REMOVAL_FEE:0;
     return {
       id: `EP-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
       rfqId: rfq.id,
@@ -65,12 +78,15 @@
       supplierName: bid.supplierName,
       productId: rfq.productId,
       productName: rfq.productName,
+      productCategory: rfq.productCategory || '',
       dimensions: { ...rfq.dimensions },
       material: rfq.material,
       finish: rfq.finish,
       quantity: rfq.quantity,
+      removeEpackLogo: rfq.removeEpackLogo === true,
+      logoRemovalFee,
       unitPrice: bid.unitPrice,
-      total: bid.unitPrice * rfq.quantity,
+      total: bid.unitPrice * rfq.quantity + logoRemovalFee,
       status: 'Confirmed',
       createdAt: new Date().toISOString()
     };
@@ -84,5 +100,111 @@
     return next;
   }
 
-  window.EPackRfqOrderRules = { ORDER_STATUSES, STATUS_LABELS, validateRfq, createRfq, createBid, createOrder, nextOrderStatus };
+  function runMockPreflightCheck(fileInfo = {}) {
+    if (!fileInfo || typeof fileInfo !== 'object') fileInfo = {};
+    const fileName = String(fileInfo.name || fileInfo.fileName || fileInfo.file?.name || '').trim();
+    const rawExtension = String(fileInfo.extension || fileName.match(/\.[^.]+$/)?.[0] || '').toLowerCase();
+    const extension = rawExtension && !rawExtension.startsWith('.') ? `.${rawExtension}` : rawExtension;
+    const allowedExtensions = ['.pdf', '.ai', '.svg', '.png'];
+    const issues = [];
+
+    if (!allowedExtensions.includes(extension)) {
+      return {
+        status: 'ERROR_FORMAT',
+        preflightStatus: 'failed',
+        fileName,
+        issues: ['Unsupported artwork format. Use PDF, AI, SVG, or PNG.'],
+        notes: 'Định dạng file chưa được hỗ trợ. Vui lòng tải lên PDF, AI, SVG hoặc PNG.'
+      };
+    }
+
+    const colorMode = normalizeFileValue(fileInfo.colorMode || fileInfo.colorSpace || fileInfo.colorProfile);
+    if (colorMode.includes('rgb')) {
+      issues.push('File is in RGB color mode; convert artwork to CMYK before print production.');
+    }
+
+    const bleedMm = Number(fileInfo.bleedMm);
+    if (fileInfo.hasBleed === false || fileInfo.bleed === false
+      || (fileInfo.bleedMm !== undefined && Number.isFinite(bleedMm) && bleedMm < 3)) {
+      issues.push('Artwork requires at least 3 mm bleed on every cut edge.');
+    }
+
+    if (issues.some(issue => issue.includes('RGB'))) {
+      return {
+        status: 'ERROR_RGB',
+        preflightStatus: 'failed',
+        fileName,
+        issues,
+        notes: issues.join(' ')
+      };
+    }
+    if (issues.length) {
+      return {
+        status: 'ERROR_BLEED',
+        preflightStatus: 'failed',
+        fileName,
+        issues,
+        notes: issues.join(' ')
+      };
+    }
+    return {
+      status: 'PASSED',
+      preflightStatus: 'passed',
+      fileName,
+      issues: [],
+      notes: 'File đạt kiểm tra mô phỏng; cần xác nhận preflight thực tế trước khi sản xuất.'
+    };
+  }
+
+  function normalizeFileValue(value) {
+    return String(value || '').trim().toLowerCase();
+  }
+
+  function calculatePaymentBreakdown(totalAmount, paymentMethod) {
+    const total = Number(totalAmount);
+    if (totalAmount === null || totalAmount === '' || typeof totalAmount === 'boolean'
+      || !Number.isFinite(total) || total < 0) {
+      throw new Error('Tổng tiền phải là số hợp lệ và không âm.');
+    }
+
+    if (paymentMethod === 'B2B_DEPOSIT_50') {
+      const depositAmount = Math.round(total * 0.5);
+      const balanceDueOnDelivery = total - depositAmount;
+      return {
+        paymentMethod,
+        paymentType: 'deposit',
+        totalAmount: total,
+        amountDueNow: depositAmount,
+        depositAmount,
+        remainingAmount: balanceDueOnDelivery,
+        balanceDueOnDelivery,
+        amountDueOnDelivery: balanceDueOnDelivery
+      };
+    }
+    if (paymentMethod === 'VNPAY_SANDBOX') {
+      return {
+        paymentMethod,
+        paymentType: 'full',
+        totalAmount: total,
+        amountDueNow: total,
+        depositAmount: total,
+        remainingAmount: 0,
+        balanceDueOnDelivery: 0,
+        amountDueOnDelivery: 0
+      };
+    }
+    throw new Error('Phương thức thanh toán không được hỗ trợ.');
+  }
+
+  window.EPackRfqOrderRules = {
+    ORDER_STATUSES,
+    STATUS_LABELS,
+    validateRfq,
+    createRfq,
+    createBid,
+    createOrder,
+    nextOrderStatus,
+    runMockPreflightCheck,
+    calculatePaymentBreakdown
+  };
 })();

@@ -1,14 +1,15 @@
 (function () {
   const STORAGE_KEY = 'epack.marketplace.v1.users';
   const VOUCHER_STATE_KEY = 'epack.marketplace.v1.voucherState';
+  const PAYMENT_STATE_KEY = 'epack.marketplace.v1.payments';
   const SESSION_KEY = 'epack.marketplace.v1.authSession';
   const RETURN_KEY = 'epack.marketplace.v1.authReturnTo';
   const MAX_USERS = 8;
   const seedUsers = [
     { id: 'member-customer-1', username: 'brand.demo@epack.vn', fullName: 'Cà Phê Mộc', email: 'brand.demo@epack.vn', phone: '0901234567', password: 'Epack@2026', role: 'Customer', createdAt: '2026-12-01T09:00:00.000Z' },
-    { id: 'member-supplier-1', username: 'xuongin.saigon@epack.vn', fullName: 'Xưởng In Tân Bình', email: 'xuongin.saigon@epack.vn', phone: '0907654321', password: 'Supplier@2026', role: 'Supplier', businessInfo: { strengths: 'Hộp giấy, Túi giấy', monthlyCapacity: 50000 }, createdAt: '2026-12-02T09:00:00.000Z' },
+    { id: 'member-supplier-1', username: 'xuongin.saigon@epack.vn', fullName: 'Xưởng In Tân Bình', email: 'xuongin.saigon@epack.vn', phone: '0907654321', password: 'Supplier@2026', role: 'Supplier', businessInfo: { strengths: 'Hộp giấy, Túi giấy', monthlyCapacity: 50000, isVerified: true }, createdAt: '2026-12-02T09:00:00.000Z' },
     { id: 'member-customer-2', username: 'linh@example.vn', fullName: 'Linh Nguyễn', email: 'linh@example.vn', phone: '0912345678', password: '123456', role: 'Customer', createdAt: '2026-12-03T09:00:00.000Z' },
-    { id: 'member-supplier-2', username: 'xuong.dongnai@example.vn', fullName: 'Bao Bì Đồng Nai', email: 'xuong.dongnai@example.vn', phone: '0987654321', password: '123456', role: 'Supplier', businessInfo: { strengths: 'Hộp quà, Bao bì thực phẩm', monthlyCapacity: 30000 }, createdAt: '2026-12-04T09:00:00.000Z' }
+    { id: 'member-supplier-2', username: 'xuong.dongnai@example.vn', fullName: 'Bao Bì Đồng Nai', email: 'xuong.dongnai@example.vn', phone: '0987654321', password: '123456', role: 'Supplier', businessInfo: { strengths: 'Hộp quà, Bao bì thực phẩm', monthlyCapacity: 30000, isVerified: true }, createdAt: '2026-12-04T09:00:00.000Z' }
   ];
 
   function readUsers() {
@@ -83,6 +84,75 @@
     window.localStorage.setItem(VOUCHER_STATE_KEY, JSON.stringify(state));
     window.dispatchEvent(new CustomEvent('epack:voucher-usage-change', { detail: { code: normalizedCode, userId: normalizedUserId } }));
     return campaignState.remainingQuantity;
+  }
+
+  function readPayments() {
+    const raw = window.localStorage.getItem(PAYMENT_STATE_KEY);
+    if (raw === null) return [];
+    const payments = JSON.parse(raw);
+    if (!Array.isArray(payments) || payments.some(payment =>
+      !payment || typeof payment.transactionRef !== 'string' || !Number.isFinite(Number(payment.amount))
+    )) {
+      throw new Error('Dữ liệu thanh toán trong Mock DB không hợp lệ.');
+    }
+    return payments;
+  }
+
+  function writePayments(payments) {
+    if (!Array.isArray(payments)) throw new Error('Danh sách thanh toán không hợp lệ.');
+    window.localStorage.setItem(PAYMENT_STATE_KEY, JSON.stringify(payments));
+    window.dispatchEvent(new CustomEvent('epack:payments-change', { detail: { payments } }));
+  }
+
+  function createPayment(payment) {
+    if (!payment || !String(payment.orderId || '').trim()
+      || !String(payment.transactionRef || '').trim()
+      || !Number.isFinite(Number(payment.amount)) || Number(payment.amount) <= 0) {
+      throw new Error('Thông tin giao dịch thanh toán không hợp lệ.');
+    }
+    const payments = readPayments();
+    if (payments.some(item => item.transactionRef === payment.transactionRef)) {
+      throw new Error('Mã giao dịch thanh toán đã tồn tại.');
+    }
+    const created = {
+      id: `payment-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      paymentCode: `PAY-${Date.now()}`,
+      orderId: String(payment.orderId),
+      orderCode: String(payment.orderCode || payment.orderId),
+      method: payment.provider,
+      paymentType: payment.paymentType,
+      amount: Number(payment.amount),
+      status: 'pending',
+      transactionRef: String(payment.transactionRef),
+      vnpayTxnRef: payment.provider === 'VNPAY' ? String(payment.vnpayTxnRef || payment.transactionRef) : '',
+      paidAt: null,
+      createdAt: new Date().toISOString()
+    };
+    payments.unshift(created);
+    writePayments(payments);
+    return { ...created };
+  }
+
+  function getPaymentByRef(transactionRef) {
+    const reference = String(transactionRef || '');
+    const payment = readPayments().find(item =>
+      item.transactionRef === reference || item.vnpayTxnRef === reference
+    );
+    return payment ? { ...payment } : null;
+  }
+
+  function updatePaymentStatus(transactionRef, status, paidAt = null) {
+    if (!['paid', 'failed'].includes(status)) throw new Error('Trạng thái thanh toán không hợp lệ.');
+    const payments = readPayments();
+    const payment = payments.find(item =>
+      item.transactionRef === String(transactionRef) || item.vnpayTxnRef === String(transactionRef)
+    );
+    if (!payment) throw new Error('Không tìm thấy giao dịch thanh toán.');
+    if (payment.status !== 'pending') throw new Error('Giao dịch này đã được xử lý.');
+    payment.status = status;
+    payment.paidAt = status === 'paid' ? (paidAt || new Date().toISOString()) : null;
+    writePayments(payments);
+    return { ...payment };
   }
 
   function getUsers() {
@@ -168,6 +238,7 @@
 
   window.EPackMockDb = {
     MAX_USERS, getUsers, createUser, updateUser, deleteUser, saveSession, getSession, clearSession, setReturnTo, consumeReturnTo,
-    getVoucherUsage, getVoucherStartDate, getVoucherRemaining, consumeVoucherUsage
+    getVoucherUsage, getVoucherStartDate, getVoucherRemaining, consumeVoucherUsage,
+    createPayment, getPaymentByRef, updatePaymentStatus
   };
 })();

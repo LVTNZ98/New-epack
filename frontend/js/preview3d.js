@@ -149,7 +149,7 @@ function init3DViewer(containerId){
     return {length:length*factor,width:width*factor,height:height*factor};
   }
 
-  function buildModel(productType,dimensions,materialName,logoUrl){
+  function buildModel(productType,dimensions,materialName,logoUrl,epackLogoUrl,removeEpackLogo,hasUserLogo){
     generation+=1;
     const buildId=generation;
     clearModel();
@@ -242,27 +242,34 @@ function init3DViewer(containerId){
     groundShadow.scale.set(1,.6,1);
     modelRoot.add(groundShadow);
 
-    if(logoUrl){
-      loader.load(logoUrl,texture=>{
+    function addLogoPlane(url,width,height,x,y){
+      loader.load(url,texture=>{
         if(buildId!==generation||disposed){texture.dispose();return;}
         if('colorSpace' in texture)texture.colorSpace=THREE.SRGBColorSpace;
         else texture.encoding=THREE.sRGBEncoding;
         texture.anisotropy=renderer.capabilities.getMaxAnisotropy();
         const logo=new THREE.Mesh(
-          new THREE.PlaneGeometry(logoSurface.logoWidth,logoSurface.logoHeight),
+          new THREE.PlaneGeometry(width,height),
           new THREE.MeshBasicMaterial({map:texture,transparent:true,side:THREE.DoubleSide,depthWrite:false,toneMapped:false})
         );
-        logo.position.set(0,logoSurface.logoY,logoSurface.logoZ);
+        logo.position.set(x,y,logoSurface.logoZ);
         modelRoot.add(logo);
       },undefined,()=>{
         if(buildId===generation)dispatchPreviewError('Không thể tải logo vào mô hình 3D.');
       });
     }
+    if(logoUrl)addLogoPlane(logoUrl,logoSurface.logoWidth,logoSurface.logoHeight,0,logoSurface.logoY);
+    if(!removeEpackLogo&&epackLogoUrl){
+      if(hasUserLogo){
+        const width=logoSurface.logoWidth*.28,height=logoSurface.logoHeight*.28;
+        addLogoPlane(epackLogoUrl,width,height,logoSurface.logoWidth*.5-width*.58,logoSurface.logoY-logoSurface.logoHeight*.5+height*.58);
+      }else addLogoPlane(epackLogoUrl,logoSurface.logoWidth,logoSurface.logoHeight,0,logoSurface.logoY);
+    }
   }
 
-  function update3DModel(productType,dimensions,materialName,logoUrl){
+  function update3DModel(productType,dimensions,materialName,logoUrl,epackLogoUrl,removeEpackLogo,hasUserLogo){
     if(disposed)return;
-    buildModel(productType,dimensions,materialName,logoUrl);
+    buildModel(productType,dimensions,materialName,logoUrl,epackLogoUrl,removeEpackLogo,hasUserLogo);
     controls.target.y=Math.max(.7,modelHeight*.46);
     controls.update();
   }
@@ -303,8 +310,8 @@ function init3DViewer(containerId){
   return viewer;
 }
 
-function update3DModel(productType,dimensions,material,logoUrl){
-  activeViewer?.update3DModel(productType,dimensions,material,logoUrl);
+function update3DModel(productType,dimensions,material,logoUrl,epackLogoUrl,removeEpackLogo,hasUserLogo){
+  activeViewer?.update3DModel(productType,dimensions,material,logoUrl,epackLogoUrl,removeEpackLogo,hasUserLogo);
 }
 
 function reset3DView(){

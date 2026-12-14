@@ -66,6 +66,9 @@ public sealed class CreateRfqRequest
     [Range(1, 1000000)]
     public int Quantity { get; init; }
 
+    [JsonPropertyName("removeEpackLogo")]
+    public bool RemoveEpackLogo { get; init; }
+
     [JsonPropertyName("neededBy")]
     public string NeededBy { get; init; } = string.Empty;
 
@@ -98,6 +101,12 @@ public sealed class RfqDto
 
     [JsonPropertyName("quantity")]
     public int Quantity { get; init; }
+
+    [JsonPropertyName("removeEpackLogo")]
+    public bool RemoveEpackLogo { get; init; }
+
+    [JsonPropertyName("logoRemovalFee")]
+    public decimal LogoRemovalFee { get; init; }
 
     [JsonPropertyName("neededBy")]
     public string NeededBy { get; init; } = string.Empty;

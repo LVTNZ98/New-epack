@@ -7,6 +7,7 @@ namespace EPack.Api.Controllers;
 [Route("api/rfqs")]
 public sealed class RfqController : ControllerBase
 {
+    private const decimal LogoRemovalFeeVnd = 500000m;
     private static readonly object RfqLock = new();
     private static readonly List<RfqDto> Rfqs =
     [
@@ -53,6 +54,8 @@ public sealed class RfqController : ControllerBase
             Material = request.Material.Trim(),
             Finish = request.Finish.Trim(),
             Quantity = request.Quantity,
+            RemoveEpackLogo = request.RemoveEpackLogo,
+            LogoRemovalFee = request.RemoveEpackLogo ? LogoRemovalFeeVnd : 0,
             NeededBy = request.NeededBy.Trim(),
             Notes = request.Notes.Trim(),
             Status = "Pending",

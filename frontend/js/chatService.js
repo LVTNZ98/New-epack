@@ -1,15 +1,17 @@
 (function () {
   const DEFAULT_CONFIG = {
-    USE_ASPNET_BACKEND: false,
-    ASPNET_API_URL: 'https://localhost:7001/api',
-    DEMO_AI_API_KEY: '',
-    GEMINI_MODEL: 'gemini-3.8-flash'
+    BACKEND_TYPE: 'mock',
+    API_BASE_URL: 'http://localhost:5000/api',
+    DEMO_AI_API_KEY: 'YOUR_GEMINI_OR_OPENAI_KEY_HERE',
+    FEATURE_FLAGS: {
+      USE_REAL_AUTH_API: false,
+      USE_REAL_PRICING_API: false,
+      USE_REAL_RFQ_API: false,
+      USE_REAL_VOUCHER_API: false,
+      USE_REAL_CHAT_API: false,
+      USE_REAL_PAYMENT_API: false
+    }
   };
-  const SYSTEM_PROMPT = [
-    'Chỉ tư vấn 4 dòng sản phẩm của E-PACK (Hộp giấy, Túi giấy, Tube giấy, Nhãn in), chất liệu giấy, gia công và tính năng thiết kế 2D/3D trên E-PACK.',
-    'Cấm tuyệt đối nhắc tên, so sánh hay gợi ý bất kỳ website/công cụ bên ngoài nào khác (không nhắc Pacdora, Canva, hay sàn in ấn ngoài).',
-    'Trả lời ngắn gọn tối đa 3–4 câu tiếng Việt, luôn hướng khách bấm "Yêu cầu báo giá" để xưởng đối tác báo giá chính xác.'
-  ].join('\n');
   const QUICK_ACTIONS = [
     { label: '🎨 Thiết kế từ đầu', href: 'product-detail.html?id=box-1&studio=1' },
     { label: '📋 Xem mẫu nổi bật', href: 'category.html' }
@@ -71,7 +73,12 @@
         if (probe.status === 404) return DEFAULT_CONFIG;
         if (!probe.ok && probe.status !== 405) throw new Error(`Không thể đọc js/config.js (HTTP ${probe.status}).`);
         const module = await import(configUrl.href);
-        return { ...DEFAULT_CONFIG, ...(module.APP_CONFIG || {}) };
+        const appConfig = module.APP_CONFIG || {};
+        return {
+          ...DEFAULT_CONFIG,
+          ...appConfig,
+          FEATURE_FLAGS: { ...DEFAULT_CONFIG.FEATURE_FLAGS, ...(appConfig.FEATURE_FLAGS || {}) }
+        };
       })().catch(error => {
         console.info('E-PACK: js/config.js chưa khả dụng; dùng chế độ Script + Fallback.', error);
         return DEFAULT_CONFIG;
@@ -119,36 +126,47 @@
     }
   }
 
-  async function requestGemini(message, history, config, signal) {
-    const contents = recentHistory(history).map(item => ({
-      role: item.role === 'assistant' ? 'model' : 'user',
-      parts: [{ text: item.text }]
-    }));
-    contents.push({ role: 'user', parts: [{ text: message }] });
-    const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(config.GEMINI_MODEL || DEFAULT_CONFIG.GEMINI_MODEL)}:generateContent`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': config.DEMO_AI_API_KEY },
-      body: JSON.stringify({
-        systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
-        contents,
-        generationConfig: { temperature: 0.2 }
-      }),
-      signal
-    });
-    if (!response.ok) throw new Error(`Gemini API trả về HTTP ${response.status}.`);
-    const result = await response.json();
-    const reply = result.candidates?.[0]?.content?.parts?.map(part => part.text || '').join('').trim();
-    return { reply: validateReply(reply), actions: QUICK_ACTIONS, source: 'ai' };
-  }
-
   async function requestBackend(message, history, config, signal) {
     if (!window.EPackApiService?.sendChatMessage) throw new Error('API service chưa sẵn sàng.');
     const requestHistory = recentHistory(history).map(item => ({
       role: item.role,
       content: item.text
     }));
-    const result = await window.EPackApiService.sendChatMessage(message, requestHistory, config.ASPNET_API_URL, signal);
+    const result = await window.EPackApiService.sendChatMessage(message, requestHistory, config.API_BASE_URL, signal);
     return { reply: validateReply(result.reply), actions: safeActions(result.actions), source: 'backend' };
+  }
+
+  async function requestGemini(message, history, apiKey, signal) {
+    const recent = recentHistory(history).slice(-4).map(item => ({
+      role: item.role === 'assistant' ? 'model' : 'user',
+      parts: [{ text: item.text }]
+    }));
+    recent.push({ role: 'user', parts: [{ text: message }] });
+    const systemInstruction = [
+      'Bạn là trợ lý tư vấn của E-PACK, chỉ hỗ trợ bao bì giấy và các dịch vụ có trên nền tảng E-PACK.',
+      'Chỉ tư vấn về hộp giấy, túi giấy, ống tube, nhãn in, vật liệu, quy cách, báo giá, đơn hàng và voucher E-PACK.',
+      'Không nhắc đến Pacdora, Canva, website, dịch vụ hoặc nền tảng bên ngoài; không cung cấp liên kết.',
+      'Nếu được hỏi ngoài phạm vi bao bì E-PACK, hãy lịch sự từ chối ngắn gọn và hướng người dùng xem mẫu hoặc gửi yêu cầu báo giá.',
+      'Không bịa giá cuối cùng; giá cần được xưởng đối tác xác nhận. Trả lời ngắn gọn bằng tiếng Việt.'
+    ].join(' ');
+    const endpoint = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent';
+    const response = await fetch(`${endpoint}?key=${encodeURIComponent(apiKey)}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        systemInstruction: { parts: [{ text: systemInstruction }] },
+        contents: recent,
+        generationConfig: { temperature: 0.2, maxOutputTokens: 300 }
+      }),
+      signal
+    });
+    if (!response.ok) throw new Error(`Gemini API trả về HTTP ${response.status}.`);
+    const result = await response.json();
+    const reply = result.candidates?.[0]?.content?.parts
+      ?.map(part => typeof part.text === 'string' ? part.text : '')
+      .join(' ')
+      .trim();
+    return { reply: validateReply(reply), actions: QUICK_ACTIONS, source: 'gemini' };
   }
 
   async function sendMessage(message, history = []) {
@@ -162,12 +180,14 @@
 
     const config = await getConfig();
     try {
-      if (config.USE_ASPNET_BACKEND === true) {
+      if (['aspnet', 'node', 'python'].includes(config.BACKEND_TYPE)
+        && config.FEATURE_FLAGS?.USE_REAL_CHAT_API === true) {
         return await withTimeout(signal => requestBackend(question, history, config, signal));
       }
-      const demoApiKey = typeof config.DEMO_AI_API_KEY === 'string' ? config.DEMO_AI_API_KEY.trim() : '';
-      if (demoApiKey && demoApiKey !== 'YOUR_API_KEY_HERE') {
-        return await withTimeout(signal => requestGemini(question, history, { ...config, DEMO_AI_API_KEY: demoApiKey }, signal));
+      const demoKey = String(config.DEMO_AI_API_KEY || '').trim();
+      if (demoKey && demoKey !== 'YOUR_GEMINI_OR_OPENAI_KEY_HERE'
+        && demoKey !== 'YOUR_API_KEY_HERE') {
+        return await withTimeout(signal => requestGemini(question, history, demoKey, signal));
       }
       return fallback();
     } catch (error) {

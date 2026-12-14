@@ -1,4 +1,5 @@
 (function () {
+  const LOGO_REMOVAL_FEE = 500000;
   const materialRates = { Kraft: .95, Ivory: 1.12, Couche: 1.08, 'Carton sóng': 1.18, 'Decal nhựa': 1.25 };
 
   function calculatePrice(product, item = {}) {
@@ -13,7 +14,9 @@
     const sizeRate = Math.min(2.2, Math.max(.55, Math.sqrt(chosen / reference)));
     const finishRate = config.finish === 'Ép kim' ? 1.12 : config.finish === 'Phủ UV' ? 1.08 : 1;
     const unit = Math.round(product.price * tier * rate * sizeRate * finishRate);
-    return { unit, total: unit * quantity };
+    const total = unit * quantity;
+    const logoRemovalFee = config.removeEpackLogo ? LOGO_REMOVAL_FEE : 0;
+    return { unit, total, logoRemovalFee, totalWithLogoRemovalFee: total + logoRemovalFee };
   }
 
   function applyDiscount(amount, voucher) {
@@ -24,5 +27,5 @@
     return { valid: true, discount, total: Math.max(0, amount - discount) };
   }
 
-  window.EPackPricingRules = { calculatePrice, applyDiscount };
+  window.EPackPricingRules = { calculatePrice, applyDiscount, LOGO_REMOVAL_FEE };
 })();

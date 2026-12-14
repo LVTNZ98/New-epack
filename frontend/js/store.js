@@ -78,6 +78,7 @@
         reviews:34 + index * 17 + categories.indexOf(category) * 8,
         sold:180 + index * 49 + categories.indexOf(category) * 21,
         material:category.materials[index],
+        minOrderQuantity:{box:500,bag:500,tube:300,label:1000}[category.key],
         finish:finishes[index],
         gsm:category.key === 'label' ? 80 + index * 15 : [120,200,350,400][index],
         dimensions:dimensions[category.key][index],
@@ -121,6 +122,7 @@
   function getWishlist() { return read('wishlist', []); }
   function getViewed() { return read('viewed', []); }
   function getOrders() { return read('orders', []); }
+  function getOrderById(orderId) { return getOrders().find(order => order.id === orderId) || null; }
   function getVouchers() { return read('vouchers', []); }
   function getLogos() { return read('logos', []); }
   function getDesigns() { return read('designs', []); }
@@ -144,7 +146,8 @@
         material:config.material || product.material,
         finish:config.finish || product.finish,
         logoName:config.logoName || '',
-        logoData:''
+        logoData:'',
+        removeEpackLogo:config.removeEpackLogo === true
       }
     };
     cart.push(item);
@@ -169,7 +172,12 @@
   }
 
   function clearCart() { return write('cart', []); }
-  function subtotal() { return getCart().reduce((sum,item) => sum + pricing(item).total,0); }
+  function subtotal() {
+    const cart=getCart();
+    const productsTotal=cart.reduce((sum,item) => sum + pricing(item).total,0);
+    const removeLogo=cart.some(item=>item.config?.removeEpackLogo);
+    return productsTotal+(removeLogo?window.EPackBusinessRules.pricing.LOGO_REMOVAL_FEE:0);
+  }
 
   function getVoucherUserContext() {
     const user = window.EPackMockDb.getSession();
@@ -252,6 +260,18 @@
 
   function saveProfile(profile) { return write('profile',profile); }
   function saveOrders(orders) { return write('orders',orders); }
+  function updateOrderPaymentStatus(orderId, paymentStatus, isSuccess, paymentAmount) {
+    const orders = getOrders();
+    const order = orders.find(item => item.id === orderId);
+    if (!order) return false;
+    order.paymentStatus = paymentStatus;
+    if (isSuccess) {
+      order.status = 'InProduction';
+      if (paymentStatus === 'deposited') order.depositAmount = Number(paymentAmount) || 0;
+    }
+    write('orders', orders);
+    return true;
+  }
   function saveVouchers(vouchers) { return write('vouchers',vouchers); }
   function getDemoSession() { return read('demoSession',null); }
   function saveDemoSession(session) { return write('demoSession',session); }
@@ -260,7 +280,7 @@
   window.EPackStore = {
     getCategories,getProducts,getProduct,saveProducts,getCart,addToCart,updateCartItem,removeCartItem,clearCart,
     pricing,subtotal,applyVoucher,checkout,addOrder,getWishlist,toggleWishlist,getViewed,recordViewed,
-    getOrders,saveOrders,getVouchers,saveVouchers,saveLogo,getLogos,getDesigns,saveDesign,getProfile:()=>read('profile',{}),saveProfile,
+    getOrders,getOrderById,updateOrderPaymentStatus,saveOrders,getVouchers,saveVouchers,saveLogo,getLogos,getDesigns,saveDesign,getProfile:()=>read('profile',{}),saveProfile,
     getDemoSession,saveDemoSession,clearDemoSession
   };
 

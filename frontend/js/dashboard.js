@@ -2,6 +2,7 @@
   const api = window.EPackApiService;
   const store = window.EPackStore;
   const ui = window.EPackUI;
+  const paymentRules = window.EPackBusinessRules.payment;
   const role = document.body.dataset.dashboardRole;
   const session = window.EPackMockDb.getSession();
   const expectedRole = role === 'supplier' ? 'Supplier' : 'Customer';
@@ -31,14 +32,23 @@
   async function renderBuyerRfqs() {
     const rfqs = await api.getRfqsByBuyer();
     $('buyerRfqCount').textContent = `${rfqs.length} yêu cầu`;
-    $('buyerRfqList').innerHTML = rfqs.map(rfq => `
+    $('buyerRfqList').innerHTML = rfqs.map(rfq => {
+      const bids = Array.isArray(rfq.bids) ? rfq.bids : [];
+      const matches = window.EPackBusinessRules.matching.findMatchingWorkshops(rfq, bids.map(bid => ({
+        ...(bid.workshop || {}),
+        id: bid.id,
+        name: bid.supplierName
+      })));
+      const recommended = matches.find(workshop => workshop.isRecommended);
+      return `
       <article class="dashboard-card">
         <div class="dashboard-card-head"><div><span class="muted small">${ui.escape(rfq.id)}</span><h3>${ui.escape(rfq.productName)}</h3></div><span class="status rfq-status" data-status="${ui.escape(rfq.status)}">${ui.escape(statusNames[rfq.status] || rfq.status)}</span></div>
-        <div class="spec-chips"><span>Kích thước: ${ui.escape(dimensions(rfq.dimensions))}</span><span>Chất liệu: ${ui.escape(rfq.material || 'Chưa chọn')}</span><span>Số lượng: ${Number(rfq.quantity).toLocaleString('vi-VN')} sp</span>${rfq.finish ? `<span>Gia công: ${ui.escape(rfq.finish)}</span>` : ''}</div>
+        <div class="spec-chips"><span>Kích thước: ${ui.escape(dimensions(rfq.dimensions))}</span><span>Chất liệu: ${ui.escape(rfq.material || 'Chưa chọn')}</span><span>Số lượng: ${Number(rfq.quantity).toLocaleString('vi-VN')} sp</span>${rfq.finish ? `<span>Gia công: ${ui.escape(rfq.finish)}</span>` : ''}${rfq.removeEpackLogo ? `<span>Tháo logo E-PACK: ${money(rfq.logoRemovalFee)}</span>` : ''}</div>
         ${rfq.neededBy ? `<p class="muted small">Ngày cần nhận: ${ui.escape(rfq.neededBy)}</p>` : ''}
         ${rfq.notes ? `<p class="dashboard-note">${ui.escape(rfq.notes)}</p>` : ''}
-        ${rfq.bids.length ? `<div class="table-wrap bid-table"><table><thead><tr><th>Tên xưởng</th><th>Đơn giá</th><th>Tổng tiền</th><th>Giao hàng</th><th>Ghi chú xưởng</th><th></th></tr></thead><tbody>${rfq.bids.map(bid => `<tr><td><strong>${ui.escape(bid.supplierName)}</strong></td><td>${money(bid.unitPrice)}</td><td>${money(bid.unitPrice * rfq.quantity)}</td><td>${Number(bid.leadTimeDays)} ngày</td><td>${ui.escape(bid.notes || '—')}</td><td>${rfq.status === 'Quoted' ? `<button type="button" class="btn btn-primary btn-small" data-accept-bid="${ui.escape(bid.id)}" data-rfq-id="${ui.escape(rfq.id)}">✓ Chọn xưởng này</button>` : rfq.acceptedBidId === bid.id ? '<span class="badge">Đã chọn</span>' : ''}</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted small">Các xưởng đang xem yêu cầu của bạn. Báo giá sẽ hiển thị tại đây.</p>'}
-      </article>`).join('') || '<div class="empty-state">Bạn chưa gửi yêu cầu báo giá nào. Hãy bắt đầu thiết kế bao bì để gửi yêu cầu.</div>';
+        ${bids.length ? `<div class="table-wrap bid-table"><table><thead><tr><th>Tên xưởng</th><th>Đơn giá</th><th>Tổng tiền</th><th>Giao hàng</th><th>Ghi chú xưởng</th><th></th></tr></thead><tbody>${bids.map(bid => `<tr><td><strong>${ui.escape(bid.supplierName)}</strong>${recommended?.id === bid.id ? ` <span class="badge">${ui.escape(recommended.recommendationLabel)}</span>` : ''}</td><td>${money(bid.unitPrice)}</td><td>${money(bid.unitPrice * rfq.quantity + (Number(rfq.logoRemovalFee) || 0))}</td><td>${Number(bid.leadTimeDays)} ngày</td><td>${ui.escape(bid.notes || '—')}</td><td>${rfq.status === 'Quoted' ? `<button type="button" class="btn btn-primary btn-small" data-accept-bid="${ui.escape(bid.id)}" data-rfq-id="${ui.escape(rfq.id)}">✓ Chọn xưởng này</button>` : rfq.acceptedBidId === bid.id ? '<span class="badge">Đã chọn</span>' : ''}</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted small">Các xưởng đang xem yêu cầu của bạn. Báo giá sẽ hiển thị tại đây.</p>'}
+      </article>`;
+    }).join('') || '<div class="empty-state">Bạn chưa gửi yêu cầu báo giá nào. Hãy bắt đầu thiết kế bao bì để gửi yêu cầu.</div>';
   }
 
   function renderOrders(targetId, orderRole) {
@@ -50,6 +60,7 @@
         <div class="spec-chips"><span>${ui.escape(dimensions(order.dimensions))}</span><span>${ui.escape(order.material || '')}</span><span>${Number(order.quantity).toLocaleString('vi-VN')} sản phẩm</span><strong>${money(order.total)}</strong></div>
         <p class="muted small">${orderRole === 'supplier' ? `Khách hàng: ${ui.escape(order.buyerName)}` : `Xưởng: ${ui.escape(order.supplierName)}`}</p>
         <ol class="order-stepper">${api.orderStatuses.map((status, index) => `<li class="${index < currentIndex ? 'is-complete' : ''} ${index === currentIndex ? 'is-current' : ''}"><span>${index + 1}</span><small>${ui.escape(api.statusLabels[status])}</small></li>`).join('')}</ol>
+        ${orderRole === 'buyer' && ['Confirmed', 'InProduction'].includes(order.status) && !['paid', 'deposited'].includes(order.paymentStatus) ? `<div class="order-payment-actions"><label class="field"><span>Cổng thanh toán</span><select data-payment-provider aria-label="Cổng thanh toán cho đơn ${ui.escape(order.id)}"><option value="MOMO">MoMo Business</option><option value="VNPAY">VNPay QR</option></select></label><button type="button" class="btn btn-outline btn-small" data-order-payment="${ui.escape(order.id)}" data-payment-type="deposit">Đặt cọc 50%</button><button type="button" class="btn btn-primary btn-small" data-order-payment="${ui.escape(order.id)}" data-payment-type="full">Thanh toán ngay</button></div><p class="muted small">Thanh toán thành công sẽ cập nhật trạng thái đơn hàng sang đang sản xuất.</p>` : orderRole === 'buyer' && order.paymentStatus === 'deposited' ? '<p class="badge">Đã thanh toán 50% tiền cọc</p>' : orderRole === 'buyer' && order.paymentStatus === 'paid' ? '<p class="badge">Đã thanh toán đầy đủ</p>' : ''}
         ${orderRole === 'supplier' && currentIndex < api.orderStatuses.length - 1 ? `<button type="button" class="btn btn-outline btn-small" data-update-order="${ui.escape(order.id)}" data-next-status="${ui.escape(api.orderStatuses[currentIndex + 1])}">Cập nhật tiến độ → ${ui.escape(api.statusLabels[api.orderStatuses[currentIndex + 1]])}</button>` : ''}
       </article>`;
     }).join('') || '<div class="empty-state">Chưa có đơn hàng nào.</div>';
@@ -78,7 +89,7 @@
       <article class="dashboard-card">
         <div class="dashboard-card-head"><div><span class="buyer-logo" aria-label="Khách hàng">☕</span><div class="supplier-buyer"><span class="muted small">Khách hàng</span><strong>${ui.escape(rfq.buyerName)}</strong></div></div><span class="status rfq-status" data-status="${ui.escape(rfq.status)}">${ui.escape(statusNames[rfq.status] || rfq.status)}</span></div>
         <h3>${ui.escape(rfq.productName)}</h3>
-        <div class="spec-chips"><span>Kích thước: ${ui.escape(dimensions(rfq.dimensions))}</span><span>Chất liệu: ${ui.escape(rfq.material || 'Chưa chọn')}</span><span>Gia công: ${ui.escape(rfq.finish || 'Theo yêu cầu')}</span><span>Số lượng: ${Number(rfq.quantity).toLocaleString('vi-VN')} sp</span></div>
+        <div class="spec-chips"><span>Kích thước: ${ui.escape(dimensions(rfq.dimensions))}</span><span>Chất liệu: ${ui.escape(rfq.material || 'Chưa chọn')}</span><span>Gia công: ${ui.escape(rfq.finish || 'Theo yêu cầu')}</span><span>Số lượng: ${Number(rfq.quantity).toLocaleString('vi-VN')} sp</span>${rfq.removeEpackLogo ? `<span>Tháo logo E-PACK · phí ${money(rfq.logoRemovalFee)}</span>` : ''}</div>
         ${rfq.neededBy ? `<p class="muted small">Cần nhận trước: ${ui.escape(rfq.neededBy)}</p>` : ''}
         ${rfq.notes ? `<p class="dashboard-note">${ui.escape(rfq.notes)}</p>` : ''}
         <button type="button" class="btn btn-primary btn-small" data-open-bid="${ui.escape(rfq.id)}">💰 Gửi báo giá</button>
@@ -95,6 +106,23 @@
     void renderBuyerRfqs();
     renderOrders('buyerOrderList', 'buyer');
     renderDesigns();
+    $('buyerOrderList').addEventListener('click', async event => {
+      const button = event.target.closest('[data-order-payment]');
+      if (!button) return;
+      const order = api.getOrderById(button.dataset.orderPayment);
+      if (!order) {
+        ui.toast('Không tìm thấy đơn hàng cần thanh toán.', true);
+        return;
+      }
+      const provider = button.closest('.dashboard-card').querySelector('[data-payment-provider]').value;
+      try {
+        const request = await paymentRules.createPaymentRequest(order, provider, button.dataset.paymentType);
+        await paymentRules.initiatePaymentGateway(request);
+        renderOrders('buyerOrderList', 'buyer');
+      } catch (error) {
+        ui.toast(error.message, true);
+      }
+    });
     $('buyerRfqList').addEventListener('click', event => {
       const button = event.target.closest('[data-accept-bid]');
       if (!button) return;
@@ -166,4 +194,41 @@
       renderSupplierProfile();
     }
   });
+
+  if (role === 'buyer') {
+    const callbackUrl = new URL(window.location.href);
+    const transactionRef = callbackUrl.searchParams.get('transactionRef') || callbackUrl.searchParams.get('vnp_TxnRef');
+    if (transactionRef) {
+      const vnpResponseCode = callbackUrl.searchParams.get('vnp_ResponseCode');
+      const rawAmount = callbackUrl.searchParams.get('amount') || callbackUrl.searchParams.get('vnp_Amount');
+      const rawResultCode = callbackUrl.searchParams.get('resultCode');
+      const rawParameters = Object.fromEntries(callbackUrl.searchParams.entries());
+      const callbackPayload = {
+        ...rawParameters,
+        transactionRef,
+        provider: vnpResponseCode !== null ? 'VNPAY' : 'MOMO',
+        amount: callbackUrl.searchParams.has('amount') ? Number(rawAmount) : Number(rawAmount) / 100,
+        signature: callbackUrl.searchParams.get('signature') || callbackUrl.searchParams.get('vnp_SecureHash') || '',
+        rawParameters,
+        ...(vnpResponseCode !== null
+          ? { vnp_ResponseCode }
+          : { resultCode: rawResultCode === null ? null : Number(rawResultCode) })
+      };
+      ['transactionRef', 'vnp_TxnRef', 'amount', 'vnp_Amount', 'resultCode', 'vnp_ResponseCode', 'vnp_TransactionNo', 'vnp_SecureHash']
+        .forEach(key => callbackUrl.searchParams.delete(key));
+      window.history.replaceState({}, '', callbackUrl);
+      void paymentRules.handlePaymentCallback(callbackPayload)
+        .then(result => {
+          renderOrders('buyerOrderList', 'buyer');
+          ui.toast(result.message, !result.isSuccess);
+        })
+        .catch(error => ui.toast(error.message, true));
+    }
+  }
+
+  if (role === 'buyer') {
+    void paymentRules.getDefaultProvider().then(provider => {
+      document.querySelectorAll('[data-payment-provider]').forEach(select => { select.value = provider; });
+    });
+  }
 })();

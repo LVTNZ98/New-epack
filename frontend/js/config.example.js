@@ -1,7 +1,18 @@
 export const APP_CONFIG = {
-  ENABLE_REAL_RFQ_API: false,
-  USE_ASPNET_BACKEND: false,
-  ASPNET_API_URL: "https://localhost:7001/api",
-  DEMO_AI_API_KEY: "YOUR_API_KEY_HERE",
-  GEMINI_MODEL: "gemini-3.8-flash"
+  BACKEND_TYPE: "mock", // "mock" | "aspnet" | "node" | "python"
+  API_BASE_URL: "http://localhost:5000/api",
+  // Local browser testing only. Never use a production key here.
+  DEMO_AI_API_KEY: "YOUR_GEMINI_OR_OPENAI_KEY_HERE",
+  PAYMENT_CONFIG: {
+    DEFAULT_PROVIDER: "MOMO", // "MOMO" | "VNPAY"
+    RETURN_URL: window.location.origin + "/frontend/buyer-dashboard.html?tab=orders"
+  },
+  FEATURE_FLAGS: {
+    USE_REAL_AUTH_API: false,
+    USE_REAL_PRICING_API: false,
+    USE_REAL_RFQ_API: false,
+    USE_REAL_VOUCHER_API: false,
+    USE_REAL_CHAT_API: false,
+    USE_REAL_PAYMENT_API: false
+  }
 };

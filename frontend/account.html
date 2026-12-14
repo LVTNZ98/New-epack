@@ -51,7 +51,7 @@
     </div>
   </main>
   <div id="siteFooter"></div><div id="aiWidget"></div>
-  <script src="js/businessRules/authRules.js"></script><script src="js/businessRules/pricingRules.js"></script><script src="js/businessRules/rfqOrderRules.js"></script><script src="js/businessRules/index.js"></script><script src="js/mockDb.js"></script><script src="js/store.js"></script><script src="js/app.js"></script>
+  <script src="js/businessRules/authRules.js"></script><script src="js/businessRules/pricingRules.js"></script><script src="js/businessRules/rfqOrderRules.js"></script><script src="js/businessRules/matchingRules.js"></script><script src="js/businessRules/index.js"></script><script src="js/mockDb.js"></script><script src="js/store.js"></script><script src="js/app.js"></script>
   <script>
     (function(){
       const store=window.EPackStore,ui=window.EPackUI;
@@ -81,7 +81,7 @@
         $('orderList').innerHTML=orders.map(order=>`<article class="order-card">
           <div class="order-top"><strong>${ui.escape(order.id)}</strong><span class="status" data-status="${ui.escape(order.status)}">${ui.escape(order.status)}</span></div>
           <p class="muted small" style="margin:5px 0">${ui.escape(order.createdAt||'')} · ${ui.money(order.total)}</p>
-          ${(order.items||[]).map(item=>{const product=store.getProduct(item.productId);return `<p class="small" style="margin:3px 0">${ui.escape(product?product.name:'Mẫu bao bì')} × ${Number(item.quantity).toLocaleString('vi-VN')} ${item.config&&item.config.logoName?`· Logo: ${ui.escape(item.config.logoName)}`:''}</p>`;}).join('')}
+          ${(order.items||[]).map(item=>{const product=store.getProduct(item.productId);return `<p class="small" style="margin:3px 0">${ui.escape(product?product.name:'Mẫu bao bì')} × ${Number(item.quantity).toLocaleString('vi-VN')} ${item.config&&item.config.logoName?`· Logo: ${ui.escape(item.config.logoName)}`:''}${item.config?.removeEpackLogo?' · Đã tháo logo E-PACK':''}</p>`;}).join('')}
         </article>`).join('')||'<div class="empty-state">Chưa có đơn hàng ở trạng thái này.</div>';
       }
       $('orderFilters').addEventListener('click',event=>{

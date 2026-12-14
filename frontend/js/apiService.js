@@ -4,9 +4,21 @@
   const ORDER_STATUSES = rules.ORDER_STATUSES;
   const STATUS_LABELS = rules.STATUS_LABELS;
   const DEFAULT_CONFIG = {
-    ENABLE_REAL_RFQ_API: false,
-    USE_ASPNET_BACKEND: false,
-    ASPNET_API_URL: 'https://localhost:7001/api'
+    BACKEND_TYPE: 'mock',
+    API_BASE_URL: 'http://localhost:5000/api',
+    DEMO_AI_API_KEY: 'YOUR_GEMINI_OR_OPENAI_KEY_HERE',
+    PAYMENT_CONFIG: {
+      DEFAULT_PROVIDER: 'MOMO',
+      RETURN_URL: typeof window === 'undefined' ? '' : `${window.location.origin}/frontend/buyer-dashboard.html?tab=orders`
+    },
+    FEATURE_FLAGS: {
+      USE_REAL_AUTH_API: false,
+      USE_REAL_PRICING_API: false,
+      USE_REAL_RFQ_API: false,
+      USE_REAL_VOUCHER_API: false,
+      USE_REAL_CHAT_API: false,
+      USE_REAL_PAYMENT_API: false
+    }
   };
   let configPromise;
   let lastRfqApiFailureAt = 0;
@@ -24,6 +36,8 @@
         buyerName: 'Cà Phê Mộc',
         productId: 'bag-3',
         productName: 'Túi giấy Đáy dẹp',
+        productCategory: 'bag',
+        minOrderQuantity: 500,
         dimensions: { length: 180, width: 80, height: 240 },
         material: 'Kraft',
         finish: 'Cán mờ',
@@ -39,6 +53,10 @@
         buyerName: 'Cà Phê Mộc',
         productId: 'box-1',
         productName: 'Hộp giấy Nắp gài',
+        productCategory: 'box',
+        minOrderQuantity: 500,
+        productCategory: 'box',
+        minOrderQuantity: 500,
         dimensions: { length: 120, width: 80, height: 45 },
         material: 'Ivory',
         finish: 'Ép kim',
@@ -47,8 +65,8 @@
         notes: 'Ép kim logo mặt trước.',
         status: 'Quoted',
         bids: [
-          { id: 'BID-260601', supplierId: 'saigon-print', supplierName: 'Xưởng In Sài Gòn', unitPrice: 4200, leadTimeDays: 12, notes: 'Có thể hỗ trợ mẫu ép kim trước khi sản xuất.' },
-          { id: 'BID-260602', supplierId: 'dong-nai-pack', supplierName: 'Bao Bì Đồng Nai', unitPrice: 3950, leadTimeDays: 15, notes: 'Máy Offset, kiểm màu và duyệt mẫu trước khi in.' }
+          { id: 'BID-260601', supplierId: 'saigon-print', supplierName: 'Xưởng In Sài Gòn', workshop: { supportedCategories: ['box', 'bag'], monthlyCapacity: 50000, isVerified: true, region: 'TP. Hồ Chí Minh' }, unitPrice: 4200, leadTimeDays: 12, notes: 'Có thể hỗ trợ mẫu ép kim trước khi sản xuất.' },
+          { id: 'BID-260602', supplierId: 'dong-nai-pack', supplierName: 'Bao Bì Đồng Nai', workshop: { supportedCategories: ['box', 'bag', 'tube'], monthlyCapacity: 30000, isVerified: true, region: 'Đồng Nai' }, unitPrice: 3950, leadTimeDays: 15, notes: 'Máy Offset, kiểm màu và duyệt mẫu trước khi in.' }
         ],
         createdAt: '2026-12-03T09:00:00.000Z'
       }
@@ -138,7 +156,12 @@
         if (probe.status === 404) return DEFAULT_CONFIG;
         if (!probe.ok && probe.status !== 405) throw new Error(`Không thể đọc js/config.js (HTTP ${probe.status}).`);
         const module = await import(configUrl.href);
-        return { ...DEFAULT_CONFIG, ...(module.APP_CONFIG || {}) };
+        const appConfig = module.APP_CONFIG || {};
+        return {
+          ...DEFAULT_CONFIG,
+          ...appConfig,
+          FEATURE_FLAGS: { ...DEFAULT_CONFIG.FEATURE_FLAGS, ...(appConfig.FEATURE_FLAGS || {}) }
+        };
       })().catch(error => {
         console.info('E-PACK: js/config.js chưa khả dụng; dùng RFQ localStorage mock.', error);
         return DEFAULT_CONFIG;
@@ -148,7 +171,7 @@
   }
 
   async function requestRfqApi(apiUrl, path, options = {}) {
-    if (!apiUrl) throw new Error('ASPNET_API_URL chưa được cấu hình.');
+    if (!apiUrl) throw new Error('API_BASE_URL chưa được cấu hình.');
     const controller = new AbortController();
     const timeoutId = window.setTimeout(() => controller.abort(), 6000);
     try {
@@ -157,7 +180,7 @@
         headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
         signal: controller.signal
       });
-      if (!response.ok) throw new Error(`ASP.NET RFQ API trả về HTTP ${response.status}.`);
+      if (!response.ok) throw new Error(`Backend RFQ API trả về HTTP ${response.status}.`);
       return await response.json();
     } finally {
       window.clearTimeout(timeoutId);
@@ -172,6 +195,11 @@
     window.dispatchEvent(new CustomEvent('epack:integration-fallback', {
       detail: { module: 'rfq', operation, error }
     }));
+  }
+
+  function isFeatureEnabled(config, flag) {
+    return ['aspnet', 'node', 'python'].includes(config.BACKEND_TYPE)
+      && config.FEATURE_FLAGS?.[flag] === true;
   }
 
   function cacheRemoteRfqs(rfqs) {
@@ -201,11 +229,11 @@
 
   async function getRemoteRfqs() {
     const config = await getConfig();
-    if (config.ENABLE_REAL_RFQ_API !== true) return null;
+    if (!isFeatureEnabled(config, 'USE_REAL_RFQ_API')) return null;
     try {
-      const rfqs = await requestRfqApi(config.ASPNET_API_URL, '');
+      const rfqs = await requestRfqApi(config.API_BASE_URL, '');
       if (!Array.isArray(rfqs) || !rfqs.every(isRfqRecord)) {
-        throw new Error('ASP.NET RFQ API trả về danh sách không hợp lệ.');
+        throw new Error('Backend RFQ API trả về danh sách không hợp lệ.');
       }
       return cacheRemoteRfqs(rfqs);
     } catch (error) {
@@ -256,7 +284,18 @@
   function currentSupplier() {
     const user = window.EPackMockDb.getSession();
     window.EPackBusinessRules.auth.requireRole(user,['Supplier']);
-    return { id: user.id, name: user.fullName };
+    const profile = getSupplierProfile();
+    return {
+      id: user.id,
+      name: user.fullName,
+      supportedCategories: String(profile.strengths || user.businessInfo?.strengths || '')
+        .split(/[,;|]/).map(category => category.trim()).filter(Boolean),
+      monthlyCapacity: Number(profile.monthlyCapacity || user.businessInfo?.monthlyCapacity) || 0,
+      monthlyUsed: Number(profile.monthlyUsed) || 0,
+      minimumOrderQuantity: Number(profile.minimumOrderQuantity) || 0,
+      isVerified: user.businessInfo?.isVerified === true,
+      region: profile.region || user.businessInfo?.region || ''
+    };
   }
 
   async function getRfqsByBuyer() {
@@ -286,11 +325,13 @@
   async function createRfq(rfqData) {
     rules.validateRfq(rfqData);
     const config = await getConfig();
-    if (config.ENABLE_REAL_RFQ_API === true) {
+    if (isFeatureEnabled(config, 'USE_REAL_RFQ_API')) {
       const request = {
         buyerName: currentBuyerName(),
         productId: rfqData.productId || '',
         productName: rfqData.productName,
+        productCategory: rfqData.productCategory || rfqData.category || '',
+        minOrderQuantity: Number(rfqData.minOrderQuantity) || 0,
         dimensions: {
           length: Number(rfqData.dimensions?.length) || 0,
           width: Number(rfqData.dimensions?.width) || 0,
@@ -299,16 +340,17 @@
         material: rfqData.material || '',
         finish: rfqData.finish || '',
         quantity: Number(rfqData.quantity),
+        removeEpackLogo: rfqData.removeEpackLogo === true,
         neededBy: rfqData.neededBy || '',
         notes: rfqData.notes || ''
       };
       try {
-        const rfq = await requestRfqApi(config.ASPNET_API_URL, '', {
+        const rfq = await requestRfqApi(config.API_BASE_URL, '', {
           method: 'POST',
           body: JSON.stringify(request)
         });
         if (!isRfqRecord(rfq)) {
-          throw new Error('ASP.NET RFQ API trả về yêu cầu không hợp lệ.');
+          throw new Error('Backend RFQ API trả về yêu cầu không hợp lệ.');
         }
         cacheRemoteRfqs([rfq]);
         return rfq;
@@ -352,6 +394,23 @@
     return orders.filter(order => order.buyerName === currentBuyerName());
   }
 
+  function getOrderById(orderId) {
+    return readData().orders.find(order => order.id === orderId) || null;
+  }
+
+  function updateOrderPaymentStatus(orderId, paymentStatus, isSuccess, paymentAmount) {
+    const data = readData();
+    const order = data.orders.find(item => item.id === orderId);
+    if (!order) return false;
+    order.paymentStatus = paymentStatus;
+    if (isSuccess) {
+      order.status = 'InProduction';
+      if (paymentStatus === 'deposited') order.depositAmount = Number(paymentAmount) || 0;
+    }
+    writeData(data);
+    return true;
+  }
+
   function updateOrderStatus(orderId, newStatus) {
     currentSupplier();
     const data = readData();
@@ -380,7 +439,7 @@
   }
 
   async function sendChatMessage(message, history, apiUrl, signal) {
-    if (!apiUrl) throw new Error('ASPNET_API_URL chưa được cấu hình.');
+    if (!apiUrl) throw new Error('API_BASE_URL chưa được cấu hình.');
     const response = await fetch(`${apiUrl.replace(/\/+$/, '')}/chat`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -400,6 +459,8 @@
     submitBid,
     acceptBid,
     getOrders,
+    getOrderById,
+    updateOrderPaymentStatus,
     updateOrderStatus,
     getSupplierProfile,
     saveSupplierProfile,
