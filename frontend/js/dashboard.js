@@ -43,7 +43,7 @@
       return `
       <article class="dashboard-card">
         <div class="dashboard-card-head"><div><span class="muted small">${ui.escape(rfq.id)}</span><h3>${ui.escape(rfq.productName)}</h3></div><span class="status rfq-status" data-status="${ui.escape(rfq.status)}">${ui.escape(statusNames[rfq.status] || rfq.status)}</span></div>
-        <div class="spec-chips"><span>Kích thước: ${ui.escape(dimensions(rfq.dimensions))}</span><span>Chất liệu: ${ui.escape(rfq.material || 'Chưa chọn')}</span><span>Số lượng: ${Number(rfq.quantity).toLocaleString('vi-VN')} sp</span>${rfq.finish ? `<span>Gia công: ${ui.escape(rfq.finish)}</span>` : ''}${rfq.removeEpackLogo ? `<span>Tháo logo E-PACK: ${money(rfq.logoRemovalFee)}</span>` : ''}</div>
+        <div class="spec-chips"><span>Kích thước: ${ui.escape(dimensions(rfq.dimensions))}</span><span>Chất liệu: ${ui.escape(rfq.material || 'Chưa chọn')}</span><span>Số lượng: ${Number(rfq.quantity).toLocaleString('vi-VN')} sp</span>${rfq.finish ? `<span>Gia công: ${ui.escape(rfq.finish)}</span>` : ''}${rfq.hideEpackMark || rfq.removeEpackLogo ? `<span>White-label: ${money(rfq.logoRemovalFee)}</span>` : ''}</div>
         ${rfq.neededBy ? `<p class="muted small">Ngày cần nhận: ${ui.escape(rfq.neededBy)}</p>` : ''}
         ${rfq.notes ? `<p class="dashboard-note">${ui.escape(rfq.notes)}</p>` : ''}
         ${bids.length ? `<div class="table-wrap bid-table"><table><thead><tr><th>Tên xưởng</th><th>Đơn giá</th><th>Tổng tiền</th><th>Giao hàng</th><th>Ghi chú xưởng</th><th></th></tr></thead><tbody>${bids.map(bid => `<tr><td><strong>${ui.escape(bid.supplierName)}</strong>${recommended?.id === bid.id ? ` <span class="badge">${ui.escape(recommended.recommendationLabel)}</span>` : ''}</td><td>${money(bid.unitPrice)}</td><td>${money(bid.unitPrice * rfq.quantity + (Number(rfq.logoRemovalFee) || 0))}</td><td>${Number(bid.leadTimeDays)} ngày</td><td>${ui.escape(bid.notes || '—')}</td><td>${rfq.status === 'Quoted' ? `<button type="button" class="btn btn-primary btn-small" data-accept-bid="${ui.escape(bid.id)}" data-rfq-id="${ui.escape(rfq.id)}">✓ Chọn xưởng này</button>` : rfq.acceptedBidId === bid.id ? '<span class="badge">Đã chọn</span>' : ''}</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted small">Các xưởng đang xem yêu cầu của bạn. Báo giá sẽ hiển thị tại đây.</p>'}
@@ -78,7 +78,9 @@
       const product = store.getProduct(design.productId);
       if (!product) return '';
       const size = (design.config?.dimensions || product.dimensions).join(' × ');
-      return `<article class="design-card"><img src="${ui.escape(product.image)}" alt="${ui.escape(design.name || product.name)}"><div><span class="product-tag">${ui.escape(product.categoryName)}</span><h3>${ui.escape(design.name || product.name)}</h3><p class="muted small">${ui.escape(size)} mm · ${ui.escape(design.config?.material || product.material)} · ${Number(design.config?.quantity || 1000).toLocaleString('vi-VN')} sp</p><a class="btn btn-outline btn-small" href="product-detail.html?id=${encodeURIComponent(product.id)}&amp;studio=1">Tiếp tục chỉnh sửa</a></div></article>`;
+      const thumbnail = design.previewImageUrl || design.artworkThumbnailUrl || design.config?.artworkThumbnailUrl
+        || design.config?.logoThumbnailUrl || product.image;
+      return `<article class="design-card"><img src="${ui.escape(thumbnail)}" alt="${ui.escape(design.name || product.name)}"><div><span class="product-tag">${ui.escape(product.categoryName)}</span><h3>${ui.escape(design.name || product.name)}</h3><p class="muted small">${ui.escape(size)} mm · ${ui.escape(design.config?.material || product.material)} · ${Number(design.config?.quantity || 1000).toLocaleString('vi-VN')} sp</p><a class="btn btn-outline btn-small" href="product-detail.html?id=${encodeURIComponent(product.id)}&amp;studio=1">Tiếp tục chỉnh sửa</a></div></article>`;
     }).join('');
   }
 
@@ -89,7 +91,7 @@
       <article class="dashboard-card">
         <div class="dashboard-card-head"><div><span class="buyer-logo" aria-label="Khách hàng">☕</span><div class="supplier-buyer"><span class="muted small">Khách hàng</span><strong>${ui.escape(rfq.buyerName)}</strong></div></div><span class="status rfq-status" data-status="${ui.escape(rfq.status)}">${ui.escape(statusNames[rfq.status] || rfq.status)}</span></div>
         <h3>${ui.escape(rfq.productName)}</h3>
-        <div class="spec-chips"><span>Kích thước: ${ui.escape(dimensions(rfq.dimensions))}</span><span>Chất liệu: ${ui.escape(rfq.material || 'Chưa chọn')}</span><span>Gia công: ${ui.escape(rfq.finish || 'Theo yêu cầu')}</span><span>Số lượng: ${Number(rfq.quantity).toLocaleString('vi-VN')} sp</span>${rfq.removeEpackLogo ? `<span>Tháo logo E-PACK · phí ${money(rfq.logoRemovalFee)}</span>` : ''}</div>
+        <div class="spec-chips"><span>Kích thước: ${ui.escape(dimensions(rfq.dimensions))}</span><span>Chất liệu: ${ui.escape(rfq.material || 'Chưa chọn')}</span><span>Gia công: ${ui.escape(rfq.finish || 'Theo yêu cầu')}</span><span>Số lượng: ${Number(rfq.quantity).toLocaleString('vi-VN')} sp</span>${rfq.hideEpackMark || rfq.removeEpackLogo ? `<span>White-label · phí ${money(rfq.logoRemovalFee)}</span>` : ''}</div>
         ${rfq.neededBy ? `<p class="muted small">Cần nhận trước: ${ui.escape(rfq.neededBy)}</p>` : ''}
         ${rfq.notes ? `<p class="dashboard-note">${ui.escape(rfq.notes)}</p>` : ''}
         <button type="button" class="btn btn-primary btn-small" data-open-bid="${ui.escape(rfq.id)}">💰 Gửi báo giá</button>

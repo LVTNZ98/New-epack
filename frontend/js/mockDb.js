@@ -1,5 +1,7 @@
 (function () {
   const STORAGE_KEY = 'epack.marketplace.v1.users';
+  const DESIGNS_STORAGE_KEY = 'epack.marketplace.v1.saved_designs';
+  const LEGACY_DESIGNS_STORAGE_KEY = 'epack.marketplace.v1.designs';
   const VOUCHER_STATE_KEY = 'epack.marketplace.v1.voucherState';
   const PAYMENT_STATE_KEY = 'epack.marketplace.v1.payments';
   const SESSION_KEY = 'epack.marketplace.v1.authSession';
@@ -7,9 +9,9 @@
   const MAX_USERS = 8;
   const seedUsers = [
     { id: 'member-customer-1', username: 'brand.demo@epack.vn', fullName: 'Cà Phê Mộc', email: 'brand.demo@epack.vn', phone: '0901234567', password: 'Epack@2026', role: 'Customer', createdAt: '2026-12-01T09:00:00.000Z' },
-    { id: 'member-supplier-1', username: 'xuongin.saigon@epack.vn', fullName: 'Xưởng In Tân Bình', email: 'xuongin.saigon@epack.vn', phone: '0907654321', password: 'Supplier@2026', role: 'Supplier', businessInfo: { strengths: 'Hộp giấy, Túi giấy', monthlyCapacity: 50000, isVerified: true }, createdAt: '2026-12-02T09:00:00.000Z' },
+    { id: 'member-supplier-1', username: 'xuongin.saigon@epack.vn', fullName: 'Xưởng In Tân Bình', email: 'xuongin.saigon@epack.vn', phone: '0907654321', password: 'Supplier@2026', role: 'Supplier', businessInfo: { strengths: 'Hộp giấy, Túi giấy', monthlyCapacity: 50000, isVerified: true, shortDescription: '', portfolioFileUrl: '', portfolioUpdatedAt: '' }, createdAt: '2026-12-02T09:00:00.000Z' },
     { id: 'member-customer-2', username: 'linh@example.vn', fullName: 'Linh Nguyễn', email: 'linh@example.vn', phone: '0912345678', password: '123456', role: 'Customer', createdAt: '2026-12-03T09:00:00.000Z' },
-    { id: 'member-supplier-2', username: 'xuong.dongnai@example.vn', fullName: 'Bao Bì Đồng Nai', email: 'xuong.dongnai@example.vn', phone: '0987654321', password: '123456', role: 'Supplier', businessInfo: { strengths: 'Hộp quà, Bao bì thực phẩm', monthlyCapacity: 30000, isVerified: true }, createdAt: '2026-12-04T09:00:00.000Z' }
+    { id: 'member-supplier-2', username: 'xuong.dongnai@example.vn', fullName: 'Bao Bì Đồng Nai', email: 'xuong.dongnai@example.vn', phone: '0987654321', password: '123456', role: 'Supplier', businessInfo: { strengths: 'Hộp quà, Bao bì thực phẩm', monthlyCapacity: 30000, isVerified: true, shortDescription: '', portfolioFileUrl: '', portfolioUpdatedAt: '' }, createdAt: '2026-12-04T09:00:00.000Z' }
   ];
 
   function readUsers() {
@@ -104,6 +106,41 @@
     window.dispatchEvent(new CustomEvent('epack:payments-change', { detail: { payments } }));
   }
 
+  function getSavedDesigns() {
+    const raw = window.localStorage.getItem(DESIGNS_STORAGE_KEY)
+      ?? window.localStorage.getItem(LEGACY_DESIGNS_STORAGE_KEY);
+    if (raw === null) return [];
+    const designs = JSON.parse(raw);
+    if (!Array.isArray(designs)) throw new Error('Dữ liệu thiết kế đã lưu trong Mock DB không hợp lệ.');
+    return designs;
+  }
+
+  function saveSavedDesign(design) {
+    if (!design || typeof design !== 'object' || !String(design.productId || '').trim()) {
+      throw new Error('Thông tin thiết kế cần lưu không hợp lệ.');
+    }
+    const withoutBlobUrls = value => typeof value === 'string' && value.startsWith('blob:') ? '' : value;
+    const config = { ...(design.config || {}) };
+    ['logoUrl', 'artworkFileUrl'].forEach(key => { config[key] = withoutBlobUrls(config[key]); });
+    const { logoThumbnailUrl, artworkThumbnailUrl, ...designFields } = design;
+    const previewImageUrl = String(artworkThumbnailUrl || config.artworkThumbnailUrl
+      || logoThumbnailUrl || config.logoThumbnailUrl || '');
+    delete config.logoThumbnailUrl;
+    delete config.artworkThumbnailUrl;
+    const saved = {
+      id: String(design.id || `design-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`),
+      ...designFields,
+      artworkFileUrl: withoutBlobUrls(design.artworkFileUrl || config.artworkFileUrl || ''),
+      previewImageUrl,
+      config,
+      createdAt: design.createdAt || new Date().toISOString().slice(0, 10)
+    };
+    const designs = [saved, ...getSavedDesigns()].slice(0, 30);
+    window.localStorage.setItem(DESIGNS_STORAGE_KEY, JSON.stringify(designs));
+    window.dispatchEvent(new CustomEvent('epack:store-change', { detail: { key: 'designs', value: designs } }));
+    return saved;
+  }
+
   function createPayment(payment) {
     if (!payment || !String(payment.orderId || '').trim()
       || !String(payment.transactionRef || '').trim()
@@ -175,7 +212,14 @@
       phone: String(input.phone).trim(),
       password: String(input.password),
       role: input.role,
-      ...(input.role === 'Supplier' ? { businessInfo: { strengths: String(input.businessInfo.strengths).trim() } } : {}),
+      ...(input.role === 'Supplier' ? {
+        businessInfo: {
+          strengths: String(input.businessInfo.strengths).trim(),
+          shortDescription: '',
+          portfolioFileUrl: '',
+          portfolioUpdatedAt: ''
+        }
+      } : {}),
       createdAt: new Date().toISOString()
     };
     writeUsers([...users, user]);
@@ -239,6 +283,6 @@
   window.EPackMockDb = {
     MAX_USERS, getUsers, createUser, updateUser, deleteUser, saveSession, getSession, clearSession, setReturnTo, consumeReturnTo,
     getVoucherUsage, getVoucherStartDate, getVoucherRemaining, consumeVoucherUsage,
-    createPayment, getPaymentByRef, updatePaymentStatus
+    createPayment, getPaymentByRef, updatePaymentStatus, getSavedDesigns, saveSavedDesign
   };
 })();

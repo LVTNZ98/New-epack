@@ -81,7 +81,7 @@
         $('orderList').innerHTML=orders.map(order=>`<article class="order-card">
           <div class="order-top"><strong>${ui.escape(order.id)}</strong><span class="status" data-status="${ui.escape(order.status)}">${ui.escape(order.status)}</span></div>
           <p class="muted small" style="margin:5px 0">${ui.escape(order.createdAt||'')} · ${ui.money(order.total)}</p>
-          ${(order.items||[]).map(item=>{const product=store.getProduct(item.productId);return `<p class="small" style="margin:3px 0">${ui.escape(product?product.name:'Mẫu bao bì')} × ${Number(item.quantity).toLocaleString('vi-VN')} ${item.config&&item.config.logoName?`· Logo: ${ui.escape(item.config.logoName)}`:''}${item.config?.removeEpackLogo?' · Đã tháo logo E-PACK':''}</p>`;}).join('')}
+          ${(order.items||[]).map(item=>{const product=store.getProduct(item.productId);return `<p class="small" style="margin:3px 0">${ui.escape(product?product.name:'Mẫu bao bì')} × ${Number(item.quantity).toLocaleString('vi-VN')} ${item.config&&item.config.logoName?`· Logo: ${ui.escape(item.config.logoName)}`:''}${item.config?.hideEpackMark||item.config?.removeEpackLogo?' · White-label':''}</p>`;}).join('')}
         </article>`).join('')||'<div class="empty-state">Chưa có đơn hàng ở trạng thái này.</div>';
       }
       $('orderFilters').addEventListener('click',event=>{
@@ -109,7 +109,7 @@
           if(!product)return '';
           const config=design.config||{};
           return `<article class="panel">
-            <img src="${ui.escape(product.image)}" alt="${ui.escape(design.name)}" style="width:100%;height:100px;object-fit:cover;border-radius:8px">
+            <img src="${ui.escape(design.previewImageUrl||design.artworkThumbnailUrl||config.artworkThumbnailUrl||config.logoThumbnailUrl||product.image)}" alt="${ui.escape(design.name)}" style="width:100%;height:100px;object-fit:cover;border-radius:8px">
             <strong style="display:block;margin-top:8px;font-size:10px">${ui.escape(design.name)}</strong>
             <span class="muted small">${ui.escape(config.dimensions.join(' × '))} mm · ${ui.escape(config.material)} · ${ui.escape(config.quantity)} sp</span>
             <button type="button" class="btn btn-outline btn-small" style="width:100%;margin-top:9px" data-view-product="${ui.escape(product.id)}">Mở lại mẫu</button>

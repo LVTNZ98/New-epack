@@ -13,6 +13,7 @@ export const APP_CONFIG = {
     USE_REAL_RFQ_API: false,
     USE_REAL_VOUCHER_API: false,
     USE_REAL_CHAT_API: false,
-    USE_REAL_PAYMENT_API: false
+    USE_REAL_PAYMENT_API: false,
+    USE_REAL_UPLOAD_API: false
   }
 };

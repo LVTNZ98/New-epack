@@ -28,7 +28,10 @@
       monthlyCapacity: 50000,
       strengths: 'Hộp giấy, Túi giấy',
       machines: 'Máy in Offset, Máy in Kỹ thuật số',
-      notes: 'Nhận in offset số lượng lớn, hỗ trợ in mẫu và kiểm màu.'
+      notes: 'Nhận in offset số lượng lớn, hỗ trợ in mẫu và kiểm màu.',
+      shortDescription: '',
+      portfolioFileUrl: '',
+      portfolioUpdatedAt: ''
     },
     rfqs: [
       {
@@ -294,7 +297,10 @@
       monthlyUsed: Number(profile.monthlyUsed) || 0,
       minimumOrderQuantity: Number(profile.minimumOrderQuantity) || 0,
       isVerified: user.businessInfo?.isVerified === true,
-      region: profile.region || user.businessInfo?.region || ''
+      region: profile.region || user.businessInfo?.region || '',
+      shortDescription: profile.shortDescription || user.businessInfo?.shortDescription || '',
+      portfolioFileUrl: profile.portfolioFileUrl || user.businessInfo?.portfolioFileUrl || '',
+      portfolioUpdatedAt: profile.portfolioUpdatedAt || user.businessInfo?.portfolioUpdatedAt || ''
     };
   }
 
@@ -340,6 +346,10 @@
         material: rfqData.material || '',
         finish: rfqData.finish || '',
         quantity: Number(rfqData.quantity),
+        logoUrl: rfqData.logoUrl || '',
+        artworkFileUrl: rfqData.artworkFileUrl || '',
+        logoPlacement: rfqData.logoPlacement || 'FRONT',
+        hideEpackMark: rfqData.hideEpackMark === true,
         removeEpackLogo: rfqData.removeEpackLogo === true,
         neededBy: rfqData.neededBy || '',
         notes: rfqData.notes || ''
@@ -432,7 +442,10 @@
       monthlyCapacity: Number(profile.monthlyCapacity) || 0,
       strengths: String(profile.strengths || '').trim(),
       machines: String(profile.machines || '').trim(),
-      notes: String(profile.notes || '').trim()
+      notes: String(profile.notes || '').trim(),
+      shortDescription: String(profile.shortDescription || '').trim(),
+      portfolioFileUrl: String(profile.portfolioFileUrl || '').trim(),
+      portfolioUpdatedAt: String(profile.portfolioUpdatedAt || '').trim()
     };
     writeData(data);
     return data.supplierProfile;

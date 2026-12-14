@@ -26,7 +26,7 @@
       <aside class="panel summary-card">
         <h2 style="margin:0 0 11px;font:600 16px var(--font-family-base)">Tóm tắt đơn hàng</h2>
         <div class="summary-line"><span>Tạm tính</span><strong id="subtotal"></strong></div>
-        <div class="summary-line" id="logoRemovalLine" hidden><span>Phí tháo logo E-PACK</span><strong id="logoRemovalAmount"></strong></div>
+        <div class="summary-line" id="logoRemovalLine" hidden><span>Phụ phí bỏ logo E-PACK (White-label)</span><strong id="logoRemovalAmount"></strong></div>
         <div class="summary-line" id="discountLine" hidden><span>Ưu đãi</span><strong id="discountAmount" style="color:var(--green-ink)"></strong></div>
         <div class="voucher-row"><input id="voucherInput" aria-label="Mã voucher" placeholder="Nhập mã voucher"><button class="btn btn-outline btn-small" id="applyVoucher" type="button">Áp dụng</button></div>
         <div id="voucherSuggestions" class="voucher-suggestions" aria-label="Voucher gợi ý"></div>
@@ -66,13 +66,14 @@
             if(!product)return '';
             const price=store.pricing(item);
             const config=item.config||{};
-            const logoData=config.logoName?(store.getLogos().find(saved=>saved.name===config.logoName&&saved.productId===item.productId)||{}).data:'';
-            const logo=logoData?`<img src="${ui.escape(logoData)}" alt="Logo đính kèm" style="width:28px;height:28px;object-fit:contain;vertical-align:middle;border:1px solid var(--line);border-radius:4px">`:'';
+            const logoData=config.logoThumbnailUrl||(config.logoName?(store.getLogos().find(saved=>saved.name===config.logoName&&saved.productId===item.productId)||{}).data:'');
+            const previewImage=config.artworkThumbnailUrl||logoData;
+            const preview=previewImage?`<img src="${ui.escape(previewImage)}" alt="${config.artworkThumbnailUrl?'Ảnh thiết kế bao bì':'Logo đính kèm'}" style="width:28px;height:28px;object-fit:contain;vertical-align:middle;border:1px solid var(--line);border-radius:4px">`:'';
             return `<article class="cart-item" data-cart-item="${ui.escape(item.id)}">
-              <img src="${ui.escape(product.image)}" alt="${ui.escape(product.name)}">
+              <img src="${ui.escape(config.artworkThumbnailUrl||product.image)}" alt="${ui.escape(product.name)}">
               <div><h3>${ui.escape(product.name)}</h3>
                 <p>Kích thước: ${(config.dimensions||product.dimensions).map(ui.escape).join(' × ')} mm · ${ui.escape(config.material||product.material)} · ${ui.escape(config.finish||product.finish)}</p>
-                <p>${logo} ${config.logoName?`Logo: ${ui.escape(config.logoName)}`:'Chưa đính kèm logo'} · ${config.removeEpackLogo?'Đã chọn tháo logo E-PACK':'Giữ logo E-PACK'}</p>
+                <p>${preview} ${config.logoName?`Logo: ${ui.escape(config.logoName)}`:'Chưa đính kèm logo'} · ${config.hideEpackMark||config.removeEpackLogo?'Đã chọn White-label':'Powered by E-PACK'}</p>
                 <div class="quantity-control"><button type="button" data-quantity="-500" aria-label="Giảm số lượng">−</button><input type="number" min="500" step="500" value="${Number(item.quantity)}" data-quantity-input aria-label="Số lượng"><button type="button" data-quantity="500" aria-label="Tăng số lượng">+</button><button type="button" class="btn btn-quiet btn-small" data-remove-item>Xóa</button></div>
                 <span class="muted small">${ui.money(price.unit)} / sản phẩm</span>
               </div>
@@ -88,7 +89,7 @@
         const productsTotal=cart.reduce((sum,item)=>sum+store.pricing(item).total,0);
         const sub=store.subtotal();
         $('subtotal').textContent=ui.money(productsTotal);
-        const hasLogoRemoval=cart.some(item=>item.config?.removeEpackLogo);
+        const hasLogoRemoval=cart.some(item=>item.config?.hideEpackMark||item.config?.removeEpackLogo);
         $('logoRemovalLine').hidden=!hasLogoRemoval;
         $('logoRemovalAmount').textContent=ui.money(window.EPackBusinessRules.pricing.LOGO_REMOVAL_FEE);
         let result=voucherCode?store.applyVoucher(voucherCode,sub):{valid:true,discount:0,total:sub};

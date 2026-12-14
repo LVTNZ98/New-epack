@@ -12,12 +12,5 @@ backend/obj/
 .vs/
 **/bin/
 **/obj/
-# Bỏ qua toàn bộ thư mục tài liệu nội bộ
+# Bỏ qua tuyệt đối tài liệu nội bộ
 docs/
-!docs/
-docs/*
-!docs/guide.md
-!docs/AI_AGENT_PLAYBOOK.md
-!docs/INTEGRATION_STATUS.md
-!docs/DATABASE_SCHEMA_REPORT.md
-!docs/NODE_PYTHON_PLAYBOOK.md

@@ -125,12 +125,12 @@
   function getOrderById(orderId) { return getOrders().find(order => order.id === orderId) || null; }
   function getVouchers() { return read('vouchers', []); }
   function getLogos() { return read('logos', []); }
-  function getDesigns() { return read('designs', []); }
+  function getDesigns() { return window.EPackMockDb?.getSavedDesigns() || read('designs', []); }
 
   function pricing(item) {
     const product = getProduct(item.productId);
     if (!product) return {unit:0,total:0};
-    return window.EPackBusinessRules.pricing.calculatePrice(product,item);
+    return window.EPackBusinessRules.pricing.calculateEstimatedPrice(product,item,item.config?.hideEpackMark);
   }
 
   function addToCart(productId, config = {}) {
@@ -146,8 +146,13 @@
         material:config.material || product.material,
         finish:config.finish || product.finish,
         logoName:config.logoName || '',
-        logoData:'',
-        removeEpackLogo:config.removeEpackLogo === true
+        logoUrl:typeof config.logoUrl === 'string' && !config.logoUrl.startsWith('blob:') ? config.logoUrl : '',
+        logoThumbnailUrl:config.logoThumbnailUrl || '',
+        artworkFileUrl:typeof config.artworkFileUrl === 'string' && !config.artworkFileUrl.startsWith('blob:') ? config.artworkFileUrl : '',
+        artworkThumbnailUrl:config.artworkThumbnailUrl || '',
+        logoPlacement:['TOP_LID','FRONT'].includes(config.logoPlacement) ? config.logoPlacement : 'FRONT',
+        hideEpackMark:config.hideEpackMark === true || config.removeEpackLogo === true,
+        removeEpackLogo:config.hideEpackMark === true || config.removeEpackLogo === true
       }
     };
     cart.push(item);
@@ -175,7 +180,7 @@
   function subtotal() {
     const cart=getCart();
     const productsTotal=cart.reduce((sum,item) => sum + pricing(item).total,0);
-    const removeLogo=cart.some(item=>item.config?.removeEpackLogo);
+    const removeLogo=cart.some(item=>item.config?.hideEpackMark || item.config?.removeEpackLogo);
     return productsTotal+(removeLogo?window.EPackBusinessRules.pricing.LOGO_REMOVAL_FEE:0);
   }
 
@@ -253,6 +258,7 @@
   }
 
   function saveDesign(design) {
+    if (window.EPackMockDb?.saveSavedDesign) return window.EPackMockDb.saveSavedDesign(design);
     const designs=read('designs',[]);
     designs.unshift({id:`design-${Date.now()}`,...design,createdAt:new Date().toISOString().slice(0,10)});
     write('designs',designs.slice(0,30));

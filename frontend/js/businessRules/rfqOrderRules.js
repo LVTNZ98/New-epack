@@ -31,8 +31,16 @@
       material: input.material || '',
       finish: input.finish || '',
       quantity: Number(input.quantity),
-      removeEpackLogo: input.removeEpackLogo === true,
-      logoRemovalFee: input.removeEpackLogo ? window.EPackPricingRules.LOGO_REMOVAL_FEE : 0,
+      logoUrl: input.logoUrl || '',
+      logoThumbnailUrl: input.logoThumbnailUrl || '',
+      artworkFileUrl: input.artworkFileUrl || '',
+      artworkThumbnailUrl: input.artworkThumbnailUrl || '',
+      logoPlacement: ['TOP_LID', 'FRONT'].includes(input.logoPlacement) ? input.logoPlacement : 'FRONT',
+      hideEpackMark: input.hideEpackMark === true || input.removeEpackLogo === true,
+      removeEpackLogo: input.hideEpackMark === true || input.removeEpackLogo === true,
+      logoRemovalFee: input.hideEpackMark === true || input.removeEpackLogo === true
+        ? window.EPackPricingRules.WHITE_LABEL_FEE
+        : 0,
       neededBy: input.neededBy || '',
       notes: input.notes || '',
       status: 'Pending',
@@ -57,7 +65,10 @@
         monthlyUsed: Number(supplier.monthlyUsed) || 0,
         minimumOrderQuantity: Number(supplier.minimumOrderQuantity) || 0,
         isVerified: supplier.isVerified === true,
-        region: supplier.region || ''
+        region: supplier.region || '',
+        shortDescription: supplier.shortDescription || '',
+        portfolioFileUrl: supplier.portfolioFileUrl || '',
+        portfolioUpdatedAt: supplier.portfolioUpdatedAt || ''
       },
       unitPrice: Number(bidInput.unitPrice),
       leadTimeDays: Number(bidInput.leadTimeDays),
@@ -68,7 +79,8 @@
   function createOrder(rfq, bid) {
     if (!rfq || rfq.status !== 'Quoted') throw new Error('Yêu cầu này không còn ở trạng thái chờ chốt báo giá.');
     if (!bid) throw new Error('Không tìm thấy báo giá đã chọn.');
-    const logoRemovalFee=rfq.removeEpackLogo?window.EPackPricingRules.LOGO_REMOVAL_FEE:0;
+    const hideEpackMark = rfq.hideEpackMark === true || rfq.removeEpackLogo === true;
+    const logoRemovalFee = hideEpackMark ? window.EPackPricingRules.WHITE_LABEL_FEE : 0;
     return {
       id: `EP-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
       rfqId: rfq.id,
@@ -83,7 +95,13 @@
       material: rfq.material,
       finish: rfq.finish,
       quantity: rfq.quantity,
-      removeEpackLogo: rfq.removeEpackLogo === true,
+      logoUrl: rfq.logoUrl || '',
+      logoThumbnailUrl: rfq.logoThumbnailUrl || '',
+      artworkFileUrl: rfq.artworkFileUrl || '',
+      artworkThumbnailUrl: rfq.artworkThumbnailUrl || '',
+      logoPlacement: rfq.logoPlacement || 'FRONT',
+      hideEpackMark,
+      removeEpackLogo: hideEpackMark,
       logoRemovalFee,
       unitPrice: bid.unitPrice,
       total: bid.unitPrice * rfq.quantity + logoRemovalFee,

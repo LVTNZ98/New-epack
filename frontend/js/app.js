@@ -3,6 +3,7 @@
   const mockDb = window.EPackMockDb;
   const authRules = window.EPackBusinessRules.auth;
   const categoryNames = {box:'Hộp giấy',bag:'Túi giấy',tube:'Tube giấy',label:'Nhãn in'};
+  const dielineImages = {box:'img/dieline-box.png',bag:'img/dieline-bag.png',tube:'img/dieline-tube.png',label:'img/dieline-label.png'};
 
   function escape(value) {
     return String(value ?? '').replace(/[&<>"']/g,char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
@@ -218,7 +219,8 @@
     const saved = store.getWishlist().includes(product.id);
     return `<article class="product-card">
       <div class="product-image-wrap">
-        <img class="product-image" src="${escape(product.image)}" alt="${escape(product.name)}" loading="lazy">
+        <img class="product-image product-image-main" src="${escape(product.image)}" alt="${escape(product.name)}" loading="lazy">
+        <img class="product-image product-image-dieline" src="${escape(dielineImages[product.category]||dielineImages.box)}" alt="" aria-hidden="true" loading="lazy">
         <span class="discount-badge">-${escape(product.discount)}%</span>
         <button class="favorite-btn" type="button" data-favorite="${escape(product.id)}" aria-label="Yêu thích ${escape(product.name)}" aria-pressed="${saved}">${saved?'♥':'♡'}</button>
       </div>
@@ -231,6 +233,90 @@
       </div>
     </article>`;
   }
+
+    function initMotionEffects() {
+      const reducedMotion=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const nav=document.querySelector('.site-nav');
+      let scrollFrame=0;
+      const updateNav=()=>{
+        scrollFrame=0;
+        nav?.classList.toggle('is-scrolled',window.scrollY>50);
+      };
+      const scheduleNavUpdate=()=>{
+        if(!scrollFrame)scrollFrame=window.requestAnimationFrame(updateNav);
+      };
+      window.addEventListener('scroll',scheduleNavUpdate,{passive:true});
+      updateNav();
+      if(reducedMotion)return;
+
+      document.body.classList.add('motion-ready');
+      const revealSelector='.hero-content,.hero-visual,.section-head,.flash-strip,.category-tile,.product-card,.detail-layout>*,.tab-panel>.panel,.summary-card,.dashboard-card';
+      const cardSelector='.category-tile,.product-card';
+      const tiltEnabled=window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+      const observed=new WeakSet();
+      const tilted=new WeakSet();
+      const revealObserver='IntersectionObserver' in window?new IntersectionObserver(entries=>{
+        entries.forEach(entry=>{
+          if(!entry.isIntersecting)return;
+          entry.target.classList.add('is-visible');
+          revealObserver.unobserve(entry.target);
+        });
+      },{threshold:.12,rootMargin:'0px 0px -35px 0px'}):null;
+
+      function setupTilt(card){
+        if(!tiltEnabled||tilted.has(card))return;
+        tilted.add(card);
+        let frame=0,pending=null;
+        card.addEventListener('pointermove',event=>{
+          if(event.pointerType==='touch')return;
+          const bounds=card.getBoundingClientRect();
+          pending={
+            x:(event.clientX-bounds.left)/bounds.width-.5,
+            y:(event.clientY-bounds.top)/bounds.height-.5
+          };
+          if(frame)return;
+          frame=window.requestAnimationFrame(()=>{
+            frame=0;
+            if(!pending)return;
+            card.style.setProperty('--tilt-x',`${-pending.y*4}deg`);
+            card.style.setProperty('--tilt-y',`${pending.x*4}deg`);
+          });
+        });
+        card.addEventListener('pointerleave',()=>{
+          pending=null;
+          if(frame){window.cancelAnimationFrame(frame);frame=0;}
+          card.style.setProperty('--tilt-x','0deg');
+          card.style.setProperty('--tilt-y','0deg');
+        });
+      }
+
+      function observeNode(node){
+        if(node.nodeType!==Node.ELEMENT_NODE)return;
+        if(node.matches(revealSelector))prepareReveal(node);
+        node.querySelectorAll(revealSelector).forEach(prepareReveal);
+        if(node.matches(cardSelector))setupTilt(node);
+        node.querySelectorAll(cardSelector).forEach(setupTilt);
+        if(node.matches('.product-card,.category-tile')){
+          const group=node.parentElement?.closest('.product-grid,.category-tiles,.related-grid,.flash-products,.design-card-grid');
+          if(group)node.style.setProperty('--reveal-delay',`${[...group.children].indexOf(node)*100}ms`);
+        }
+        node.querySelectorAll('.product-grid,.category-tiles,.related-grid,.flash-products,.design-card-grid').forEach(group=>{
+          [...group.children].forEach((child,index)=>child.style.setProperty('--reveal-delay',`${index*100}ms`));
+        });
+      }
+
+      function prepareReveal(element){
+        element.classList.add('scroll-reveal');
+        if(!revealObserver){element.classList.add('is-visible');return;}
+        if(observed.has(element))return;
+        observed.add(element);
+        revealObserver.observe(element);
+      }
+
+      observeNode(document.body);
+      const mutations=new MutationObserver(records=>records.forEach(record=>record.addedNodes.forEach(observeNode)));
+      mutations.observe(document.body,{childList:true,subtree:true});
+    }
 
   function toast(message, error = false) {
     const region = document.querySelector('.toast-region');
@@ -425,6 +511,7 @@
 
   window.EPackUI = {escape,money,productCard,toast,categoryNames};
   mountSharedLayout();
+  initMotionEffects();
   initGlobalActions();
   initChat();
   enforcePageAccess();
