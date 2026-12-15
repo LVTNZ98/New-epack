@@ -40,7 +40,9 @@
         <div class="wrap">
           <div class="footer-grid">
             <section class="footer-column footer-company" aria-label="Thông tin E-PACK">
+              <h2>Giới thiệu E-PACK</h2>
               <a class="brand-logo brand-logo-inverse" href="index.html" aria-label="E-PACK, về trang chủ"><img class="brand-logo-image" src="img/logo.jpg" alt=""></a>
+              <p>Kết nối thương hiệu với cấu trúc bao bì phù hợp và xưởng sản xuất đáng tin cậy.</p>
               <ul class="footer-contact">
                 <li><span aria-hidden="true">♙</span><span>Người đại diện: Nguyễn Văn A</span></li>
                 <li><span aria-hidden="true">▤</span><span>Công ty TNHH Thương mại E-PACK Việt Nam</span></li>
@@ -48,17 +50,21 @@
                 <li><span aria-hidden="true">✉</span><a href="mailto:contact@epack.vn">contact@epack.vn</a></li>
               </ul>
             </section>
-            <nav class="footer-column" aria-label="Điều hướng nhanh">
-              <h2>Điều hướng nhanh</h2>
-              <a href="buyer-dashboard.html">Bảng điều khiển</a>
+            <nav class="footer-column" aria-label="Danh mục bao bì">
+              <h2>Danh mục bao bì</h2>
+              <a href="category.html?category=box">Hộp giấy</a>
+              <a href="category.html?category=bag">Túi giấy</a>
+              <a href="category.html?category=tube">Tube giấy</a>
+              <a href="category.html?category=label">Nhãn in</a>
+              <a href="category.html">Xem toàn bộ thư viện mẫu</a>
+            </nav>
+            <nav class="footer-column" aria-label="Chính sách và dành cho xưởng in">
+              <h2>Chính sách &amp; xưởng in</h2>
+              <a href="supplier-dashboard.html">Khu vực xưởng đối tác</a>
+              <a href="product-detail.html?id=box-1&amp;studio=1">Báo giá nhanh / Thiết kế từ đầu</a>
+              <a href="buyer-dashboard.html">Bảng điều khiển khách hàng</a>
               <a href="buyer-dashboard.html#buyer-orders">Đơn hàng của tôi</a>
               <a href="buyer-dashboard.html#buyer-rfqs">Yêu cầu báo giá (RFQ)</a>
-              <a href="product-detail.html?id=box-1&amp;studio=1">Báo giá nhanh / Thiết kế từ đầu</a>
-            </nav>
-            <nav class="footer-column" aria-label="Danh mục và pháp lý">
-              <h2>Danh mục &amp; Pháp lý</h2>
-              <a href="index.html">Trang chủ</a>
-              <a href="category.html">Thư viện mẫu bao bì</a>
               <a class="footer-link-featured" href="privacy-policy.html">Chính sách bảo mật</a>
               <a href="terms-of-service.html">Điều khoản dịch vụ</a>
             </nav>
@@ -214,11 +220,14 @@
 
   function productCard(product, options) {
     const showDieline = options?.showDieline !== false;
+    const featured = options?.featured === true;
+    const priceUnit = featured ? ({box:'hộp',bag:'túi',tube:'tube',label:'nhãn'}[product.category] || 'sp') : 'sp';
+    const dimensions = Array.isArray(product.dimensions) ? product.dimensions.join(' × ') : '';
     const pricing = store.pricing({productId:product.id,quantity:1000,config:{material:product.material,dimensions:product.dimensions,finish:product.finish}});
     const scale = pricing.unit / Math.max(1,product.price);
     const originalPrice = Math.round(product.originalPrice * scale);
     const saved = store.getWishlist().includes(product.id);
-    return `<article class="product-card${showDieline?'':' product-card--no-dieline'}">
+    return `<article class="product-card${showDieline?'':' product-card--no-dieline'}${featured?' product-card--featured':''}">
       <div class="product-image-wrap">
         <img class="product-image product-image-main" src="${escape(product.image)}" alt="${escape(product.name)}" loading="lazy">
         ${showDieline?`<img class="product-image product-image-dieline" src="${escape(dielineImages[product.category]||dielineImages.box)}" alt="" aria-hidden="true" loading="lazy">`:''}
@@ -229,8 +238,9 @@
         <span class="product-tag">${escape(categoryNames[product.category] || product.categoryName)}</span>
         <h3 class="product-title">${escape(product.name)}</h3>
         <div class="product-rating"><span aria-label="${escape(product.rating)} trên 5 sao">★ ${escape(product.rating)}</span> <span>(${escape(product.reviews)} đánh giá)</span></div>
-        <div class="product-price-row"><strong class="price-current">${money(pricing.unit)}/sp</strong><span class="price-old">${money(originalPrice)}/sp</span></div>
-        <button class="btn btn-primary btn-small" type="button" data-view-product="${escape(product.id)}">Xem chi tiết &amp; Tùy chỉnh</button>
+        ${featured?`<p class="product-size">Kích thước gợi ý: ${escape(dimensions)} mm</p>`:''}
+        <div class="product-price-row"><strong class="price-current">${featured?'Từ ':''}${money(pricing.unit)}/${priceUnit}</strong><span class="price-old">${money(originalPrice)}/${priceUnit}</span></div>
+        <button class="btn btn-primary btn-small" type="button" data-view-product="${escape(product.id)}">${featured?'Tùy chỉnh ngay':'Xem chi tiết &amp; Tùy chỉnh'}</button>
       </div>
     </article>`;
   }
@@ -251,7 +261,7 @@
       if(reducedMotion)return;
 
       document.body.classList.add('motion-ready');
-      const revealSelector='.hero-content,.hero-visual,.section-head,.flash-strip,.category-tile,.product-card,.detail-layout>*,.tab-panel>.panel,.summary-card,.dashboard-card';
+      const revealSelector='.hero-content,.hero-visual,.hero-preview,.section-head,.flash-strip,.category-tile,.product-card,.how-it-works-step,.inspiration-card,.detail-layout>*,.tab-panel>.panel,.summary-card,.dashboard-card';
       const cardSelector='.category-tile,.product-card';
       const tiltEnabled=window.matchMedia('(hover: hover) and (pointer: fine)').matches;
       const observed=new WeakSet();

@@ -18,8 +18,8 @@
       <section class="panel register-card">
         <div class="section-head"><div><h2>Đăng ký thành viên</h2></div></div>
         <div class="login-tabs register-tabs" role="tablist" aria-label="Chọn loại tài khoản">
-          <button type="button" role="tab" id="customerTab" aria-selected="true">Người tiêu dùng cá nhân</button>
-          <button type="button" role="tab" id="supplierTab" aria-selected="false">Doanh nghiệp cung ứng</button>
+          <button type="button" role="tab" id="customerTab" aria-selected="true"><span class="register-tab-title">Người tiêu dùng cá nhân</span><small class="register-tab-note">(Bạn muốn đặt sản xuất bao bì)</small></button>
+          <button type="button" role="tab" id="supplierTab" aria-selected="false"><span class="register-tab-title">Doanh nghiệp cung ứng</span><small class="register-tab-note">(Bạn là xưởng sản xuất bao bì)</small></button>
         </div>
         <form class="form-stack" id="registerForm">
           <input type="hidden" name="role" value="Customer">
@@ -104,6 +104,7 @@
         login(values.username,values.password,$('loginMessage'));
       });
       const query=new URLSearchParams(location.search);
+      if(query.get('role')?.toLowerCase()==='supplier')setRole('Supplier');
       if(query.get('login')==='1')$('quickLoginForm').elements.username.focus();
       if(db.getSession())window.location.href=safeReturnTo(db.getSession());
     })();
