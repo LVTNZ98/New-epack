@@ -212,15 +212,16 @@
     window.location.replace('register.html?login=1');
   }
 
-  function productCard(product) {
+  function productCard(product, options) {
+    const showDieline = options?.showDieline !== false;
     const pricing = store.pricing({productId:product.id,quantity:1000,config:{material:product.material,dimensions:product.dimensions,finish:product.finish}});
     const scale = pricing.unit / Math.max(1,product.price);
     const originalPrice = Math.round(product.originalPrice * scale);
     const saved = store.getWishlist().includes(product.id);
-    return `<article class="product-card">
+    return `<article class="product-card${showDieline?'':' product-card--no-dieline'}">
       <div class="product-image-wrap">
         <img class="product-image product-image-main" src="${escape(product.image)}" alt="${escape(product.name)}" loading="lazy">
-        <img class="product-image product-image-dieline" src="${escape(dielineImages[product.category]||dielineImages.box)}" alt="" aria-hidden="true" loading="lazy">
+        ${showDieline?`<img class="product-image product-image-dieline" src="${escape(dielineImages[product.category]||dielineImages.box)}" alt="" aria-hidden="true" loading="lazy">`:''}
         <span class="discount-badge">-${escape(product.discount)}%</span>
         <button class="favorite-btn" type="button" data-favorite="${escape(product.id)}" aria-label="Yêu thích ${escape(product.name)}" aria-pressed="${saved}">${saved?'♥':'♡'}</button>
       </div>

@@ -96,7 +96,7 @@
       const flash=document.getElementById('flashProducts');
       function render(){
         const products=store.getProducts().filter(product=>product.active!==false);
-        featured.innerHTML=products.slice().sort((a,b)=>b.sold-a.sold).slice(0,8).map(ui.productCard).join('')||'<div class="empty-state">Chưa có sản phẩm nào được đăng bán.</div>';
+        featured.innerHTML=products.slice().sort((a,b)=>b.sold-a.sold).slice(0,8).map(product=>ui.productCard(product,{showDieline:false})).join('')||'<div class="empty-state">Chưa có sản phẩm nào được đăng bán.</div>';
         const vouchers=window.EPackBusinessRules.voucher.getRandomActiveVouchers(3);
         flash.innerHTML=vouchers.map(voucher=>`<article class="voucher-campaign-card">
           <span class="product-tag">${ui.escape(voucher.title)}</span>

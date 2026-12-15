@@ -89,6 +89,7 @@ button{color:inherit}
 .product-card:hover .product-image,.product-card:focus-within .product-image{transform:scale(1.06)}
 .product-card:hover .product-image-main,.product-card:focus-within .product-image-main{opacity:0}
 .product-card:hover .product-image-dieline,.product-card:focus-within .product-image-dieline{transform:scale(1.04);opacity:1}
+.product-card--no-dieline:hover .product-image-main,.product-card--no-dieline:focus-within .product-image-main{opacity:1}
 .discount-badge{position:absolute;top:10px;left:10px;border-radius:6px;background:#DCFCE7;padding:4px 7px;color:var(--green-ink);font-size:10px;font-weight:700}
 .favorite-btn{position:absolute;top:9px;right:9px;display:grid;place-items:center;width:32px;height:32px;border:1px solid #E2E8F0;border-radius:50%;background:#fffffff2;color:#64748B;font-size:17px;cursor:pointer}
 .favorite-btn[aria-pressed=true]{border-color:#FDA4AF;background:#FFF1F2;color:#E11D48}
