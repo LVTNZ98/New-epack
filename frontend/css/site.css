@@ -276,11 +276,24 @@ tbody tr:last-child td{border-bottom:0}
 .flash-progress{overflow:hidden;width:100%;height:5px;margin-top:12px;border-radius:999px;background:#dcebe0}
 .flash-progress span{display:block;width:0;height:100%;border-radius:inherit;background:linear-gradient(90deg,#61b47d,var(--green));transition:width .8s linear}
 .flash-reset-note{margin-top:5px!important;color:#829187;font-size:9px}
-.flash-products{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
-.voucher-campaign-card{display:flex;min-width:0;flex-direction:column;align-items:flex-start;gap:6px;padding:13px;border:1px solid var(--line);border-radius:12px;background:#fff}
+.flash-marquee{display:block;width:100%;max-width:100%;min-width:0;overflow:hidden;mask-image:linear-gradient(to right,black 85%,transparent 100%);-webkit-mask-image:linear-gradient(to right,black 85%,transparent 100%)}
+.flash-products{display:flex;flex-flow:row nowrap;width:max-content;will-change:transform;animation:flash-promo-marquee 52s linear infinite}
+.flash-promo-group{display:flex;flex:0 0 auto;flex-flow:row nowrap;gap:12px;padding-right:12px}
+.flash-marquee:hover .flash-products,.flash-marquee:focus-within .flash-products{animation-play-state:paused}
+.voucher-campaign-card{display:flex;flex:0 0 290px;width:290px;min-width:0;min-height:174px;flex-direction:column;align-items:flex-start;gap:6px;padding:13px;border:1px solid var(--line);border-radius:12px;background:#fff}
 .voucher-campaign-card h3{margin:0;color:var(--color-primary);font-size:17px}
 .voucher-campaign-card p{flex:1;margin:0;font-size:11px}
 .voucher-campaign-card .btn{margin-top:5px}
+.voucher-campaign-card-cta{align-items:center;justify-content:center;border:1px dashed #1B4332;background:#F4F7F5;color:#1B4332;text-align:center;text-decoration:none}
+.voucher-campaign-card-cta strong{font-size:13px;line-height:1.5}
+.voucher-cta-icon{font-size:30px}
+.promotions-page{padding-bottom:54px}
+.promotions-toolbar{display:flex;gap:12px;align-items:flex-end;margin-bottom:20px}
+.promotions-toolbar .field{flex:1;margin:0}
+.promotions-toolbar input,.promotions-toolbar select{width:100%}
+.promotions-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:14px}
+.promotions-grid .voucher-campaign-card{width:auto;min-height:190px;flex:auto}
+.promotion-status{margin-top:auto;color:var(--green-ink);font-size:10px;font-weight:600}
 .voucher-suggestions{display:flex;flex-wrap:wrap;gap:6px;margin:-3px 0 8px}
 .voucher-chip{border:1px solid var(--line);border-radius:999px;background:var(--mint);color:var(--color-primary);padding:5px 9px;font:600 10px var(--font-family-base);cursor:pointer}
 .category-tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:15px}
@@ -532,3 +545,5 @@ tbody tr:last-child td{border-bottom:0}
 @media(max-width:980px){.nav-links{gap:10px}.nav-links a{font-size:10px}}
 @media(max-width:680px){.marketplace-value-grid{grid-template-columns:1fr;gap:12px}.marketplace-value-card{min-height:0;padding:24px}.marketplace-value-card>.btn{width:100%}.hero-preview-commercial{width:100%;align-items:flex-start;flex-direction:column;gap:7px}}
 @media(max-width:420px){.marketplace-value-card{padding:21px}.marketplace-value-card h3{font-size:20px}.marketplace-benefits{gap:10px;margin:18px 0 20px}.hero-preview-action{max-width:100%;white-space:normal;text-align:center}}
+@keyframes flash-promo-marquee{to{transform:translateX(-50%)}}
+@media(prefers-reduced-motion:reduce){.flash-marquee{overflow-x:auto;mask-image:none;-webkit-mask-image:none}.flash-products{animation:none}}

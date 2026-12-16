@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&subset=vietnamese&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/site.css">
+  <link rel="stylesheet" href="css/site.css?v=flash-marquee-2">
 </head>
 <body>
   <div id="siteHeader"></div>
@@ -37,7 +37,7 @@
             </div>
             <div class="hero-preview-toolbar">
               <div class="hero-preview-modes" role="group" aria-label="Chế độ xem">
-                <button type="button" data-preview-mode="mockup" aria-pressed="true">3D Mockup</button>
+                <button type="button" data-preview-mode="mockup" aria-pressed="true">Mẫu</button>
                 <button type="button" data-preview-mode="dieline" aria-pressed="false">Khuôn bế</button>
               </div>
               <div class="hero-preview-logo-actions">
@@ -95,7 +95,7 @@
                 <div class="hero-preview-spec"><span>Kích thước gợi ý</span><strong id="heroPreviewDimensions" aria-live="polite">120 × 80 × 45 mm</strong></div>
                 <span class="hero-preview-supplier-status"><i></i>15 xưởng nhận mẫu này</span>
               </div>
-              <a class="hero-preview-action" id="heroPreviewAction" href="product-detail.html?id=box-1&amp;studio=1">Gửi mẫu lấy báo giá xưởng <span aria-hidden="true">→</span></a>
+              <a class="hero-preview-action" id="heroPreviewAction" href="product-detail.html?id=box-1&amp;studio=1">Khởi tạo mẫu <span aria-hidden="true">→</span></a>
             </div>
           </section>
         </div>
@@ -117,7 +117,9 @@
           <div class="flash-progress" role="progressbar" aria-label="Thời lượng ưu đãi còn lại" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><span id="flashProgress"></span></div>
           <p class="flash-reset-note">Ưu đãi mới được làm mới mỗi 24 giờ</p>
         </div>
-        <div class="flash-products" id="flashProducts"></div>
+        <div class="flash-marquee" aria-label="Danh sách chương trình khuyến mãi">
+          <div class="flash-products" id="flashProducts"></div>
+        </div>
       </div>
     </section>
 
@@ -268,6 +270,7 @@
   <div id="aiWidget"></div>
   <script src="js/businessRules/authRules.js"></script><script src="js/businessRules/pricingRules.js"></script><script src="js/businessRules/rfqOrderRules.js"></script><script src="js/businessRules/matchingRules.js"></script><script src="js/data/vouchers.js"></script><script src="js/businessRules/voucherRules.js"></script><script src="js/businessRules/index.js"></script><script src="js/mockDb.js"></script><script src="js/store.js"></script>
   <script src="js/app.js"></script>
+  <script src="js/data/promotions.js"></script>
   <script>
     (function(){
       const store=window.EPackStore,ui=window.EPackUI;
@@ -284,14 +287,18 @@
       function render(){
         const products=store.getProducts().filter(product=>product.active!==false);
         featured.innerHTML=products.slice().sort((a,b)=>b.sold-a.sold).slice(0,8).map(product=>ui.productCard(product,{showDieline:false,featured:true})).join('')||'<div class="empty-state">Chưa có sản phẩm nào được đăng bán.</div>';
-        const vouchers=window.EPackBusinessRules.voucher.getRandomActiveVouchers(3);
-        flash.innerHTML=vouchers.map(voucher=>`<article class="voucher-campaign-card">
-          <span class="product-tag">${ui.escape(voucher.title)}</span>
-          <h3>${ui.escape(voucher.code)}</h3>
-          <p>${ui.escape(voucher.description)}</p>
-          <span class="muted small">Còn ${Number(voucher.remainingQuantity).toLocaleString('vi-VN')} mã</span>
-          <button class="btn btn-outline btn-small" type="button" data-copy-voucher="${ui.escape(voucher.code)}">Sao chép mã</button>
-        </article>`).join('')||'<div class="empty-state">Ưu đãi mới sẽ sớm được cập nhật.</div>';
+        const promotions=window.fetchMockPromotions().filter(promotion=>promotion.status==='active');
+        const promotionCards=promotions.map(promotion=>`<article class="voucher-campaign-card">
+          <span class="product-tag">${ui.escape(promotion.badge)}</span>
+          <h3>${ui.escape(promotion.code)}</h3>
+          <p>${ui.escape(promotion.description)}</p>
+          <span class="muted small">Còn ${Number(promotion.remaining).toLocaleString('vi-VN')} mã</span>
+          <button class="btn btn-outline btn-small" type="button" data-copy-voucher="${ui.escape(promotion.code)}">Sao chép mã</button>
+        </article>`).join('')||'<article class="voucher-campaign-card"><p>Ưu đãi mới sẽ sớm được cập nhật.</p></article>';
+        const actionCard='<a class="voucher-campaign-card voucher-campaign-card-cta" href="promotions.html"><span class="voucher-cta-icon" aria-hidden="true">🎁</span><strong>Xem tất cả chương trình khuyến mãi →</strong></a>';
+        const promoGroup=`<div class="flash-promo-group">${promotionCards}${actionCard}</div>`;
+        flash.innerHTML=`${promoGroup}<div class="flash-promo-group" aria-hidden="true">${promotionCards}${actionCard}</div>`;
+        flash.lastElementChild.querySelectorAll('a,button').forEach(element=>element.setAttribute('tabindex','-1'));
       }
       if(preview){
         const mockup=document.getElementById('heroPreviewMockup'),dieline=document.getElementById('heroPreviewDieline');
@@ -305,7 +312,9 @@
         const logoReset=document.getElementById('heroPreviewLogoReset');
         const sampleLogoMarkup=logoLayer.innerHTML;
         const previewAction=document.getElementById('heroPreviewAction');
-        let uploadedLogoUrl='';
+        let uploadedLogoData='';
+        let logoReadToken=0;
+        let logoReadPending=false;
         let logoPosition={x:50,y:50};
         let dragState=null;
         function updateLogoTransform(){
@@ -356,8 +365,10 @@
         }));
         logoToggle.addEventListener('click',()=>{
           const enabled=logoToggle.getAttribute('aria-pressed')!=='true';
+          logoReadToken++;
+          logoReadPending=false;
+          uploadedLogoData='';
           if(enabled){
-            if(uploadedLogoUrl){URL.revokeObjectURL(uploadedLogoUrl);uploadedLogoUrl='';}
             logoLayer.innerHTML=sampleLogoMarkup;
             logoLayer.dataset.source='sample';
             resetLogoPosition();
@@ -405,35 +416,66 @@
             ui.toast('Vui lòng chọn ảnh PNG, JPEG hoặc SVG.',true);
             return;
           }
-          let objectUrl;
-          try{objectUrl=URL.createObjectURL(file);}
-          catch(error){
-            console.error('E-PACK: Không thể tạo bản xem trước logo cục bộ.',error);
-            ui.toast('Không thể xem trước logo này. Vui lòng thử lại.',true);
+          const token=++logoReadToken;
+          logoReadPending=true;
+          const reader=new FileReader();
+          reader.addEventListener('load',()=>{
+            if(token!==logoReadToken)return;
+            logoReadPending=false;
+            if(typeof reader.result!=='string'||!reader.result.startsWith('data:image/')){
+              ui.toast('Không thể đọc tệp logo đã chọn.',true);
+              return;
+            }
+            const image=document.createElement('img');
+            image.alt='';
+            image.addEventListener('error',()=>{
+              if(token!==logoReadToken)return;
+              uploadedLogoData='';
+              setLogoVisible(false);
+              ui.toast('Không thể hiển thị tệp logo đã chọn.',true);
+            },{once:true});
+            image.src=reader.result;
+            logoLayer.replaceChildren(image);
+            logoLayer.dataset.source='upload';
+            uploadedLogoData=reader.result;
+            resetLogoPosition();
+            setLogoVisible(true);
+            logoToggle.setAttribute('aria-pressed','false');
+            logoToggleLabel.textContent='Thử dán logo mẫu';
+            logoToggleIcon.textContent='+';
+          });
+          reader.addEventListener('error',()=>{
+            if(token===logoReadToken){
+              logoReadPending=false;
+              ui.toast('Không thể đọc tệp logo đã chọn.',true);
+            }
+          },{once:true});
+          reader.readAsDataURL(file);
+        });
+        previewAction.addEventListener('click',event=>{
+          event.preventDefault();
+          if(logoReadPending){
+            ui.toast('Logo đang được xử lý. Vui lòng thử lại sau giây lát.',true);
             return;
           }
-          const previousObjectUrl=uploadedLogoUrl;
-          const image=document.createElement('img');
-          image.alt='';
-          image.addEventListener('error',()=>{
-            if(uploadedLogoUrl!==objectUrl)return;
-            URL.revokeObjectURL(objectUrl);
-            uploadedLogoUrl='';
-            setLogoVisible(false);
-            ui.toast('Không thể hiển thị tệp logo đã chọn.',true);
-          },{once:true});
-          image.src=objectUrl;
-          logoLayer.replaceChildren(image);
-          logoLayer.dataset.source='upload';
-          resetLogoPosition();
-          setLogoVisible(true);
-          uploadedLogoUrl=objectUrl;
-          logoToggle.setAttribute('aria-pressed','false');
-          logoToggleLabel.textContent='Thử dán logo mẫu';
-          logoToggleIcon.textContent='+';
-          if(previousObjectUrl)URL.revokeObjectURL(previousObjectUrl);
+          const hasLogo=!logoLayer.hidden;
+          const state={
+            structure:preview.dataset.structure,
+            material:preview.dataset.material,
+            dimensions:dimensions.textContent.replace(/×/g,'x'),
+            viewMode:preview.dataset.mode,
+            hasLogo,
+            logoData:hasLogo?(logoLayer.dataset.source==='upload'?uploadedLogoData:'sample'):''
+          };
+          try{
+            sessionStorage.setItem('epack_quick_studio',JSON.stringify(state));
+          }catch(error){
+            console.error('E-PACK: Không thể lưu trạng thái Studio Nhanh.',error);
+            ui.toast('Không thể lưu mẫu hiện tại. Vui lòng thử lại hoặc dùng ảnh logo nhỏ hơn.',true);
+            return;
+          }
+          window.location.href=previewAction.href;
         });
-        window.addEventListener('beforeunload',()=>{if(uploadedLogoUrl)URL.revokeObjectURL(uploadedLogoUrl);});
       }
       async function copyVoucherCode(code){
         if(navigator.clipboard?.writeText){

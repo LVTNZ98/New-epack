@@ -162,6 +162,7 @@
         $('width').min='10';
         $('height').min='1';
         const materialOptions=studio?categories.find(item=>item.key===product.category).materials:['Kraft','Ivory','Couche','Carton sóng','Decal nhựa'];
+        if(studio&&!materialOptions.includes('Mỹ thuật đen'))materialOptions.push('Mỹ thuật đen');
         const finishOptions=studio?finishesByCategory[product.category]:['Cán mờ','Cán bóng','Ép kim','Phủ UV'];
         if(studio){
           $('length').value='';$('width').value='';$('height').value='';
@@ -512,6 +513,78 @@
         tabButtons.forEach(tab=>tab.setAttribute('aria-selected',String(tab===button)));
         $('tabSpecs').hidden=button.id!=='tabSpecsButton';$('tabReviews').hidden=button.id!=='tabReviewsButton';
       }));
+      function restoreQuickStudio(){
+        let savedState;
+        try{
+          const serialized=sessionStorage.getItem('epack_quick_studio');
+          if(!serialized)return;
+          savedState=JSON.parse(serialized);
+        }catch(error){
+          console.error('E-PACK: Không thể đọc trạng thái Studio Nhanh đã lưu.',error);
+          ui.toast('Không thể đọc mẫu đã lưu từ Studio Nhanh.',true);
+          return;
+        }
+        const materialNames={kraft:'Kraft',ivory:'Ivory',black:'Mỹ thuật đen'};
+        if(!savedState||!['box','bag','tube','label'].includes(savedState.structure)
+          ||!materialNames[savedState.material]||typeof savedState.hasLogo!=='boolean'){
+          ui.toast('Trạng thái Studio Nhanh đã lưu không hợp lệ.',true);
+          return;
+        }
+        const restoredProduct=products.find(item=>item.category===savedState.structure&&item.active!==false);
+        if(!restoredProduct){
+          ui.toast('Không tìm thấy cấu trúc bao bì đã chọn trong Studio Nhanh.',true);
+          return;
+        }
+        const dimensionValues=String(savedState.dimensions||'').match(/\d+(?:\.\d+)?/g)?.map(Number)||[];
+        const requiredDimensions=savedState.structure==='label'?2:3;
+        if(dimensionValues.length<requiredDimensions||dimensionValues.slice(0,requiredDimensions).some(value=>!Number.isFinite(value)||value<=0)){
+          ui.toast('Kích thước mẫu đã lưu không hợp lệ.',true);
+          return;
+        }
+        let logoUrl='';
+        if(savedState.hasLogo){
+          if(savedState.logoData==='sample')logoUrl='img/epack-logo.png';
+          else if(typeof savedState.logoData==='string'&&savedState.logoData.startsWith('data:image/'))logoUrl=savedState.logoData;
+          else{
+            ui.toast('Không tìm thấy dữ liệu logo của mẫu đã lưu.',true);
+            return;
+          }
+        }
+        if(product.category!==restoredProduct.category){
+          product=restoredProduct;
+          renderProduct(true);
+        }
+        $('productSelector').value=product.category;
+        if(savedState.structure==='tube'){
+          $('length').value=dimensionValues[0];
+          $('height').value=dimensionValues[2];
+        }else if(savedState.structure==='label'){
+          $('length').value=dimensionValues[0];
+          $('width').value=dimensionValues[1];
+        }else{
+          $('length').value=dimensionValues[0];
+          $('width').value=dimensionValues[1];
+          $('height').value=dimensionValues[2];
+        }
+        $('material').value=materialNames[savedState.material];
+        $('technicalDescription').textContent='Thiết kế mới từ đầu. Đã áp dụng kích thước và chất liệu từ Studio Nhanh; hãy tiếp tục chọn gia công và số lượng.';
+        $('specTable').innerHTML=[
+          ['Danh mục',product.categoryName],
+          ['Thiết kế','Mới từ đầu'],
+          ['Kích thước',`${dimensionValues.slice(0,requiredDimensions).join(' × ')} mm`],
+          ['Chất liệu',materialNames[savedState.material]],
+          ['Gia công','Chưa chọn']
+        ].map(([label,value])=>`<tr><th>${ui.escape(label)}</th><td>${ui.escape(value)}</td></tr>`).join('');
+        if(savedState.hasLogo){
+          logoAsset={fileUrl:logoUrl,thumbnailUrl:logoUrl};
+          logoName=savedState.logoData==='sample'?'Logo mẫu E-PACK':'Logo đã tải từ Studio Nhanh';
+          $('logoPreview').src=logoUrl;
+          $('logoFileName').textContent=logoName;
+        }
+        updateBrandPreviews();
+        updatePrice();
+      }
+      document.addEventListener('DOMContentLoaded',restoreQuickStudio,{once:true});
       renderProduct(studio);
       if(studio)void setPreviewMode('2d');
       if(studio)$('productSelector').focus();
