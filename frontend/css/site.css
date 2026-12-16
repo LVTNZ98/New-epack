@@ -246,6 +246,13 @@ tbody tr:last-child td{border-bottom:0}
 .logo-preview-reset:hover{border-color:#1B4332;background:#edf5ef;color:#1B4332}
 .logo-preview-reset svg{width:14px;height:14px}
 .hero-preview-stage-label{position:absolute;z-index:3;right:10px;bottom:10px;border:1px solid #fff9;border-radius:999px;background:#ffffffeb;padding:6px 9px;color:#334155;font-size:9px;font-weight:600;box-shadow:0 2px 8px #0f172a12}
+.studio-welcome-cover{position:absolute;z-index:4;inset:0;display:grid;place-items:center;padding:14px;background:#fff9;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);opacity:0;transform:scale(1.035);visibility:hidden;pointer-events:none;transition:opacity .45s ease,transform .45s ease,visibility 0s linear .45s}
+.hero-preview.is-welcome-visible .studio-welcome-cover{opacity:1;transform:scale(1);visibility:visible;pointer-events:auto;transition-delay:0s}
+.studio-welcome-content{display:grid;width:min(92%,390px);justify-items:center;gap:8px;border:1px solid #e6e9df;border-radius:14px;background:#fffdf9ed;padding:clamp(12px,2.4vw,20px);text-align:center;box-shadow:0 12px 32px #14352818}
+.studio-welcome-logo{display:block;width:min(70%,245px);max-height:68px;object-fit:contain}
+.studio-welcome-content p{margin:0;color:#263d30;font-size:clamp(11px,1.6vw,14px);font-weight:600;line-height:1.5}
+.studio-welcome-prompt{border:1px solid #d5e4d8;border-radius:999px;background:#f1f8f2;padding:8px 11px;color:#1B4332;font:600 10px var(--font-family-base);cursor:pointer;animation:studio-welcome-pulse 1.8s ease-in-out infinite}
+.studio-welcome-prompt:focus-visible{outline:2px solid #1B4332;outline-offset:3px}
 .hero-preview-controls{display:grid;gap:12px;margin-top:15px}
 .hero-preview-control{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .hero-preview-label{color:#64748b;font-size:10px;font-weight:600}
@@ -546,4 +553,6 @@ tbody tr:last-child td{border-bottom:0}
 @media(max-width:680px){.marketplace-value-grid{grid-template-columns:1fr;gap:12px}.marketplace-value-card{min-height:0;padding:24px}.marketplace-value-card>.btn{width:100%}.hero-preview-commercial{width:100%;align-items:flex-start;flex-direction:column;gap:7px}}
 @media(max-width:420px){.marketplace-value-card{padding:21px}.marketplace-value-card h3{font-size:20px}.marketplace-benefits{gap:10px;margin:18px 0 20px}.hero-preview-action{max-width:100%;white-space:normal;text-align:center}}
 @keyframes flash-promo-marquee{to{transform:translateX(-50%)}}
+@keyframes studio-welcome-pulse{0%,100%{transform:scale(1);box-shadow:0 0 0 0 #1b43321a}50%{transform:scale(1.025);box-shadow:0 0 0 5px #1b433210}}
 @media(prefers-reduced-motion:reduce){.flash-marquee{overflow-x:auto;mask-image:none;-webkit-mask-image:none}.flash-products{animation:none}}
+@media(prefers-reduced-motion:reduce){.studio-welcome-prompt{animation:none}}

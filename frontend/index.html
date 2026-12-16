@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&subset=vietnamese&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/site.css?v=flash-marquee-2">
+  <link rel="stylesheet" href="css/site.css?v=studio-welcome-1">
 </head>
 <body>
   <div id="siteHeader"></div>
@@ -30,7 +30,7 @@
           </ul>
         </div>
         <div class="hero-visual">
-          <section class="hero-preview" id="heroPreview" data-mode="mockup" data-material="kraft" data-structure="box" aria-label="Trình diễn mẫu bao bì">
+          <section class="hero-preview is-welcome-visible" id="heroPreview" data-mode="mockup" data-material="kraft" data-structure="box" aria-label="Trình diễn mẫu bao bì">
             <div class="hero-preview-header">
               <div><span class="hero-preview-kicker">STUDIO NHANH</span><h2>Thử ý tưởng của bạn</h2></div>
               <span class="preview-live"><i></i> Xem trước</span>
@@ -56,6 +56,13 @@
                 <strong>E-PACK</strong>
               </div>
               <span class="hero-preview-stage-label" id="heroPreviewLabel">Hộp giấy · Nắp gài</span>
+              <div class="studio-welcome-cover" id="studioWelcomeCover" aria-hidden="false">
+                <div class="studio-welcome-content">
+                  <img class="studio-welcome-logo" src="img/epack-logo.png" alt="E-PACK">
+                  <p>Biến ý tưởng bao bì thành bản mẫu trực quan trong 5 giây</p>
+                  <button class="studio-welcome-prompt" id="studioWelcomePrompt" type="button">✨ Thử thiết kế ngay</button>
+                </div>
+              </div>
             </div>
             <div class="logo-preview-controls" id="heroPreviewLogoControls" hidden>
               <label class="logo-preview-range">
@@ -310,6 +317,8 @@
         const scaleInput=document.getElementById('heroPreviewScale'),rotateInput=document.getElementById('heroPreviewRotate');
         const scaleOutput=document.getElementById('heroPreviewScaleOutput'),rotateOutput=document.getElementById('heroPreviewRotateOutput');
         const logoReset=document.getElementById('heroPreviewLogoReset');
+        const welcomeCover=document.getElementById('studioWelcomeCover');
+        const welcomePrompt=document.getElementById('studioWelcomePrompt');
         const sampleLogoMarkup=logoLayer.innerHTML;
         const previewAction=document.getElementById('heroPreviewAction');
         let uploadedLogoData='';
@@ -317,6 +326,65 @@
         let logoReadPending=false;
         let logoPosition={x:50,y:50};
         let dragState=null;
+        let isUserEngaged=false;
+        let welcomeTimer=null;
+        let studioTimer=null;
+        function clearWelcomeTimers(){
+          if(welcomeTimer!==null){window.clearTimeout(welcomeTimer);welcomeTimer=null;}
+          if(studioTimer!==null){window.clearTimeout(studioTimer);studioTimer=null;}
+        }
+        function setWelcomeVisible(visible){
+          if(!visible&&welcomeCover.contains(document.activeElement))document.activeElement.blur();
+          preview.classList.toggle('is-welcome-visible',visible);
+          welcomeCover.setAttribute('aria-hidden',String(!visible));
+          welcomeCover.inert=!visible;
+        }
+        function scheduleWelcomeReturn(){
+          clearWelcomeTimers();
+          if(isUserEngaged||preview.matches(':hover'))return;
+          studioTimer=window.setTimeout(()=>{
+            studioTimer=null;
+            if(isUserEngaged||preview.matches(':hover'))return;
+            setWelcomeVisible(true);
+            welcomeTimer=window.setTimeout(()=>{
+              welcomeTimer=null;
+              if(isUserEngaged||preview.matches(':hover'))return;
+              setWelcomeVisible(false);
+              scheduleWelcomeReturn();
+            },4000);
+          },8000);
+        }
+        function startWelcomeCycle(){
+          clearWelcomeTimers();
+          if(isUserEngaged)return;
+          if(preview.matches(':hover')){setWelcomeVisible(false);return;}
+          setWelcomeVisible(true);
+          welcomeTimer=window.setTimeout(()=>{
+            welcomeTimer=null;
+            if(isUserEngaged||preview.matches(':hover'))return;
+            setWelcomeVisible(false);
+            scheduleWelcomeReturn();
+          },4000);
+        }
+        function openStudio(){
+          clearWelcomeTimers();
+          setWelcomeVisible(false);
+        }
+        function engageStudio(){
+          isUserEngaged=true;
+          clearWelcomeTimers();
+          setWelcomeVisible(false);
+        }
+        preview.addEventListener('mouseenter',openStudio);
+        preview.addEventListener('mouseleave',()=>{
+          if(!isUserEngaged)scheduleWelcomeReturn();
+        });
+        preview.addEventListener('touchstart',event=>{
+          if(event.target.closest('#studioWelcomePrompt'))engageStudio();
+          else openStudio();
+        },{passive:true});
+        welcomePrompt.addEventListener('click',engageStudio);
+        startWelcomeCycle();
         function updateLogoTransform(){
           const scale=Number(scaleInput.value);
           const rotation=Number(rotateInput.value);
@@ -344,6 +412,7 @@
           logoLayer.setAttribute('aria-grabbed','false');
         }
         document.querySelectorAll('[data-preview-mode]').forEach(button=>button.addEventListener('click',()=>{
+          engageStudio();
           preview.dataset.mode=button.dataset.previewMode;
           document.querySelectorAll('[data-preview-mode]').forEach(mode=>mode.setAttribute('aria-pressed',String(mode===button)));
           dieline.setAttribute('aria-hidden',String(button.dataset.previewMode!=='dieline'));
@@ -351,6 +420,7 @@
         document.querySelectorAll('[data-preview-category]').forEach(button=>button.addEventListener('click',()=>{
           const category=previewCategories[button.dataset.previewCategory];
           if(!category)return;
+          engageStudio();
           mockup.src=category.mockup;mockup.alt=`${category.name} mẫu`;
           dieline.src=category.dieline;dieline.alt=`Khuôn bế ${category.name.toLowerCase()}`;
           previewLabel.textContent=`${category.name} · ${category.style}`;
@@ -360,10 +430,12 @@
           document.querySelectorAll('[data-preview-category]').forEach(item=>item.setAttribute('aria-pressed',String(item===button)));
         }));
         document.querySelectorAll('[data-preview-material]').forEach(button=>button.addEventListener('click',()=>{
+          engageStudio();
           preview.dataset.material=button.dataset.previewMaterial;
           document.querySelectorAll('[data-preview-material]').forEach(item=>item.setAttribute('aria-pressed',String(item===button)));
         }));
         logoToggle.addEventListener('click',()=>{
+          engageStudio();
           const enabled=logoToggle.getAttribute('aria-pressed')!=='true';
           logoReadToken++;
           logoReadPending=false;
@@ -378,11 +450,12 @@
           logoToggleLabel.textContent=enabled?'Đã dán logo mẫu':'Thử dán logo mẫu';
           logoToggleIcon.textContent=enabled?'✓':'+';
         });
-        scaleInput.addEventListener('input',updateLogoTransform);
-        rotateInput.addEventListener('input',updateLogoTransform);
-        logoReset.addEventListener('click',resetLogoPosition);
+        scaleInput.addEventListener('input',()=>{engageStudio();updateLogoTransform();});
+        rotateInput.addEventListener('input',()=>{engageStudio();updateLogoTransform();});
+        logoReset.addEventListener('click',()=>{engageStudio();resetLogoPosition();});
         logoLayer.addEventListener('pointerdown',event=>{
           if(logoLayer.hidden||!event.isPrimary||(event.pointerType==='mouse'&&event.button!==0))return;
+          engageStudio();
           const stageBounds=logoStage.getBoundingClientRect();
           if(!stageBounds.width||!stageBounds.height)return;
           dragState={pointerId:event.pointerId,startX:event.clientX,startY:event.clientY,x:logoPosition.x,y:logoPosition.y};
@@ -407,11 +480,12 @@
         logoLayer.addEventListener('pointerup',finishLogoDrag);
         logoLayer.addEventListener('pointercancel',finishLogoDrag);
         logoLayer.addEventListener('lostpointercapture',finishLogoDrag);
-        logoUpload.addEventListener('click',()=>logoFile.click());
+        logoUpload.addEventListener('click',()=>{engageStudio();logoFile.click();});
         logoFile.addEventListener('change',()=>{
           const file=logoFile.files?.[0];
           logoFile.value='';
           if(!file)return;
+          engageStudio();
           if(!['image/png','image/jpeg','image/svg+xml'].includes(file.type)){
             ui.toast('Vui lòng chọn ảnh PNG, JPEG hoặc SVG.',true);
             return;
@@ -454,6 +528,7 @@
         });
         previewAction.addEventListener('click',event=>{
           event.preventDefault();
+          engageStudio();
           if(logoReadPending){
             ui.toast('Logo đang được xử lý. Vui lòng thử lại sau giây lát.',true);
             return;
