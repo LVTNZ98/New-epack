@@ -9,9 +9,9 @@
   const MAX_USERS = 8;
   const seedUsers = [
     { id: 'member-customer-1', username: 'brand.demo@epack.vn', fullName: 'Cà Phê Mộc', email: 'brand.demo@epack.vn', phone: '0901234567', password: 'Epack@2026', role: 'Customer', createdAt: '2026-12-01T09:00:00.000Z' },
-    { id: 'member-supplier-1', username: 'xuongin.saigon@epack.vn', fullName: 'Xưởng In Tân Bình', email: 'xuongin.saigon@epack.vn', phone: '0907654321', password: 'Supplier@2026', role: 'Supplier', businessInfo: { strengths: 'Hộp giấy, Túi giấy', monthlyCapacity: 50000, isVerified: true, shortDescription: '', portfolioFileUrl: '', portfolioUpdatedAt: '' }, createdAt: '2026-12-02T09:00:00.000Z' },
+    { id: 'member-supplier-1', username: 'xuongin.saigon@epack.vn', fullName: 'Xưởng In Tân Bình', email: 'xuongin.saigon@epack.vn', phone: '0907654321', password: 'Supplier@2026', role: 'Supplier', businessInfo: { workshopId: 'member-supplier-1', strengths: 'Hộp giấy, Túi giấy', monthlyCapacity: 50000, machines: 'Máy in Offset, Máy in Kỹ thuật số', isVerified: true, shortDescription: '', portfolioFileUrl: '', portfolioFileName: '', portfolioUpdatedAt: '' }, createdAt: '2026-12-02T09:00:00.000Z' },
     { id: 'member-customer-2', username: 'linh@example.vn', fullName: 'Linh Nguyễn', email: 'linh@example.vn', phone: '0912345678', password: '123456', role: 'Customer', createdAt: '2026-12-03T09:00:00.000Z' },
-    { id: 'member-supplier-2', username: 'xuong.dongnai@example.vn', fullName: 'Bao Bì Đồng Nai', email: 'xuong.dongnai@example.vn', phone: '0987654321', password: '123456', role: 'Supplier', businessInfo: { strengths: 'Hộp quà, Bao bì thực phẩm', monthlyCapacity: 30000, isVerified: true, shortDescription: '', portfolioFileUrl: '', portfolioUpdatedAt: '' }, createdAt: '2026-12-04T09:00:00.000Z' }
+    { id: 'member-supplier-2', username: 'xuong.dongnai@example.vn', fullName: 'Bao Bì Đồng Nai', email: 'xuong.dongnai@example.vn', phone: '0987654321', password: '123456', role: 'Supplier', businessInfo: { workshopId: 'member-supplier-2', strengths: 'Hộp quà, Bao bì thực phẩm', monthlyCapacity: 30000, machines: 'Máy in Offset', isVerified: true, shortDescription: '', portfolioFileUrl: '', portfolioFileName: '', portfolioUpdatedAt: '' }, createdAt: '2026-12-04T09:00:00.000Z' }
   ];
 
   function readUsers() {
@@ -46,18 +46,6 @@
   function getVoucherUsage(code, userId) {
     const campaignState = readVoucherState()[String(code).toUpperCase()];
     return Number(campaignState?.usages?.[String(userId)] || 0);
-  }
-
-  function getVoucherStartDate(code, initialStartDate) {
-    const normalizedCode = String(code).toUpperCase();
-    const state = readVoucherState();
-    const campaignState = state[normalizedCode] || {};
-    if (!campaignState.startsAt) {
-      campaignState.startsAt = initialStartDate;
-      state[normalizedCode] = campaignState;
-      window.localStorage.setItem(VOUCHER_STATE_KEY, JSON.stringify(state));
-    }
-    return campaignState.startsAt;
   }
 
   function getVoucherRemaining(code, initialQuantity) {
@@ -112,7 +100,8 @@
     if (raw === null) return [];
     const designs = JSON.parse(raw);
     if (!Array.isArray(designs)) throw new Error('Dữ liệu thiết kế đã lưu trong Mock DB không hợp lệ.');
-    return designs;
+    const userId = getSession()?.id || 'guest';
+    return designs.filter(design => design.userId === userId);
   }
 
   function saveSavedDesign(design) {
@@ -122,7 +111,7 @@
     const withoutBlobUrls = value => typeof value === 'string' && value.startsWith('blob:') ? '' : value;
     const config = { ...(design.config || {}) };
     ['logoUrl', 'artworkFileUrl'].forEach(key => { config[key] = withoutBlobUrls(config[key]); });
-    const { logoThumbnailUrl, artworkThumbnailUrl, ...designFields } = design;
+    const { logoThumbnailUrl = '', artworkThumbnailUrl = '', ...designFields } = design;
     const previewImageUrl = String(artworkThumbnailUrl || config.artworkThumbnailUrl
       || logoThumbnailUrl || config.logoThumbnailUrl || '');
     delete config.logoThumbnailUrl;
@@ -130,6 +119,9 @@
     const saved = {
       id: String(design.id || `design-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`),
       ...designFields,
+      userId: getSession()?.id || 'guest',
+      logoThumbnailUrl: String(logoThumbnailUrl || ''),
+      artworkThumbnailUrl: String(artworkThumbnailUrl || ''),
       artworkFileUrl: withoutBlobUrls(design.artworkFileUrl || config.artworkFileUrl || ''),
       previewImageUrl,
       config,
@@ -141,6 +133,34 @@
     return saved;
   }
 
+  function getWorkshopProfile(workshopId) {
+    const user = getUsers().find(item => item.role === 'Supplier'
+      && String(item.businessInfo?.workshopId || item.id) === String(workshopId));
+    if (!user) throw new Error('Không tìm thấy hồ sơ xưởng.');
+    return { ...(user.businessInfo || {}), workshopId: String(workshopId), userId: user.id };
+  }
+
+  function saveWorkshopProfile(workshopId, profile) {
+    const session = getSession();
+    window.EPackAuthRules.requireRole(session, ['Supplier']);
+    if (String(session.businessInfo?.workshopId || session.id) !== String(workshopId)) {
+      throw new Error('Bạn không có quyền cập nhật hồ sơ của xưởng khác.');
+    }
+    const users = getUsers();
+    const index = users.findIndex(user => user.id === session.id && user.role === 'Supplier');
+    if (index < 0) throw new Error('Không tìm thấy tài khoản xưởng đang đăng nhập.');
+    const fields = ['strengths', 'monthlyCapacity', 'machines', 'notes', 'shortDescription',
+      'portfolioFileUrl', 'portfolioFileName', 'portfolioUpdatedAt'];
+    const businessInfo = { ...users[index].businessInfo, workshopId: String(workshopId) };
+    fields.forEach(key => {
+      if (key === 'monthlyCapacity') businessInfo[key] = Math.max(0, Number(profile[key]) || 0);
+      else if (profile[key] !== undefined) businessInfo[key] = String(profile[key] || '').trim();
+    });
+    users[index] = { ...users[index], businessInfo };
+    writeUsers(users);
+    return { ...businessInfo, userId: session.id };
+  }
+
   function createPayment(payment) {
     if (!payment || !String(payment.orderId || '').trim()
       || !String(payment.transactionRef || '').trim()
@@ -148,6 +168,9 @@
       throw new Error('Thông tin giao dịch thanh toán không hợp lệ.');
     }
     const payments = readPayments();
+    if (payments.some(item => item.orderId === String(payment.orderId) && item.status === 'pending')) {
+      throw new Error('Đơn hàng đang có một giao dịch thanh toán cần xử lý.');
+    }
     if (payments.some(item => item.transactionRef === payment.transactionRef)) {
       throw new Error('Mã giao dịch thanh toán đã tồn tại.');
     }
@@ -176,6 +199,10 @@
       item.transactionRef === reference || item.vnpayTxnRef === reference
     );
     return payment ? { ...payment } : null;
+  }
+
+  function hasPendingPaymentForOrder(orderId) {
+    return readPayments().some(payment => payment.orderId === String(orderId) && payment.status === 'pending');
   }
 
   function updatePaymentStatus(transactionRef, status, paidAt = null) {
@@ -282,7 +309,8 @@
 
   window.EPackMockDb = {
     MAX_USERS, getUsers, createUser, updateUser, deleteUser, saveSession, getSession, clearSession, setReturnTo, consumeReturnTo,
-    getVoucherUsage, getVoucherStartDate, getVoucherRemaining, consumeVoucherUsage,
-    createPayment, getPaymentByRef, updatePaymentStatus, getSavedDesigns, saveSavedDesign
+    getVoucherUsage, getVoucherRemaining, consumeVoucherUsage,
+    createPayment, getPaymentByRef, hasPendingPaymentForOrder, updatePaymentStatus, getSavedDesigns, saveSavedDesign,
+    getWorkshopProfile, saveWorkshopProfile
   };
 })();

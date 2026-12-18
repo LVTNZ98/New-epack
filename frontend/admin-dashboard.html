@@ -201,6 +201,10 @@
         <tbody id="orderRows"></tbody>
       </table></div>
     </section>
+    <section class="card panel orders-section" id="sandboxFileReview" hidden>
+      <div class="panel-head"><div><h2>Đơn sandbox chờ duyệt file in</h2><p class="panel-subtitle">Chỉ file đạt preflight mô phỏng mới được chuyển sang sản xuất.</p></div></div>
+      <div id="sandboxFileReviewList" class="dashboard-card-list"></div>
+    </section>
     <section class="card panel orders-section" id="members">
       <div class="panel-head"><div><h2>Quản lý Thành viên &amp; Nhà cung ứng</h2><p>Danh sách tài khoản khách hàng và nhà cung ứng.</p></div><strong class="member-count" id="memberCount" aria-live="polite"></strong></div>
       <div class="orders-wrap"><table class="orders-table">
@@ -396,6 +400,47 @@
       window.addEventListener('epack:users-change',renderMembers);
       refresh();
       renderMembers();
+    })();
+  </script>
+  <script>
+    (function(){
+      const section=document.getElementById('sandboxFileReview');
+      const list=document.getElementById('sandboxFileReviewList');
+      const api=window.EPackApiService;
+      const auth=window.EPackBusinessRules.auth;
+      const escape=value=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
+      const money=value=>`${Math.round(Number(value)||0).toLocaleString('vi-VN')} ₫`;
+      if(window.EPackMockDb.getSession()?.role!=='Admin')return;
+      auth.requireRole(window.EPackMockDb.getSession(),['Admin']);
+      function render(){
+        const orders=api.getOrders('admin').filter(order=>order.status==='FILE_REVIEW');
+        section.hidden=false;
+        list.innerHTML=orders.map(order=>`<article class="dashboard-card"><div class="dashboard-card-head"><div><span class="muted small">${escape(order.id)}</span><h3>${escape(order.productName)}</h3></div><strong>${money(order.totalAmount??order.total)}</strong></div><p>${escape(order.artworkFileName||'Chưa đính kèm artwork')}</p>${order.artworkFileName?`<button class="button button-kraft" type="button" data-approve-mock-artwork="${escape(order.id)}">Duyệt file đạt chuẩn → Sản xuất</button>`:'<p class="muted small">Cần có file artwork trước khi duyệt.</p>'}</article>`).join('')||'<div class="empty-state">Không có đơn sandbox đang chờ duyệt file.</div>';
+      }
+      list.addEventListener('click',event=>{
+        const button=event.target.closest('[data-approve-mock-artwork]');
+        if(!button)return;
+        try{
+          const order=api.getOrderById(button.dataset.approveMockArtwork)||window.EPackStore.getOrderById(button.dataset.approveMockArtwork);
+          if(!order)throw new Error('Không tìm thấy đơn hàng.');
+          api.approveOrderArtwork(order.id,{name:order.artworkFileName,colorMode:'CMYK',bleedMm:3});
+          render();
+          const notice=document.createElement('div');
+          notice.className='notice';
+          notice.textContent=`Đơn ${order.id} đã đạt preflight mô phỏng và chuyển sang sản xuất.`;
+          document.getElementById('noticeRegion').append(notice);
+          window.setTimeout(()=>notice.remove(),3500);
+        }catch(error){
+          const notice=document.createElement('div');
+          notice.className='notice';
+          notice.textContent=error.message;
+          notice.style.background='var(--color-error)';
+          document.getElementById('noticeRegion').append(notice);
+          window.setTimeout(()=>notice.remove(),3500);
+        }
+      });
+      window.addEventListener('epack:store-change',event=>{if(event.detail?.key==='workflow')render();});
+      render();
     })();
   </script>
 </body>

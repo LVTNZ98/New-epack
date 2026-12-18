@@ -1,8 +1,9 @@
 (function () {
-  const ORDER_STATUSES = ['Confirmed', 'InProduction', 'Shipping', 'Completed'];
+  const ORDER_STATUSES = ['FILE_REVIEW', 'IN_PRODUCTION', 'Shipping', 'Completed'];
   const STATUS_LABELS = {
-    Confirmed: 'Đã xác nhận',
-    InProduction: 'Đang sản xuất',
+    Accepted: 'Đã chốt xưởng',
+    FILE_REVIEW: 'Chờ duyệt file in',
+    IN_PRODUCTION: 'Đang sản xuất',
     Shipping: 'Đang giao hàng',
     Completed: 'Hoàn thành'
   };
@@ -14,12 +15,14 @@
     return true;
   }
 
-  function createRfq(input, buyerName, makeId) {
+  function createRfq(input, buyerName, makeId, userId) {
     validateRfq(input);
     return {
       id: makeId('RFQ'),
+      userId: String(userId || ''),
       buyerName,
       productId: input.productId || '',
+      savedDesignId: input.savedDesignId || '',
       productName: input.productName,
       productCategory: input.productCategory || input.category || '',
       minOrderQuantity: Number(input.minOrderQuantity) || 0,
@@ -32,8 +35,10 @@
       finish: input.finish || '',
       quantity: Number(input.quantity),
       logoUrl: input.logoUrl || '',
+      logoFileName: input.logoFileName || '',
       logoThumbnailUrl: input.logoThumbnailUrl || '',
       artworkFileUrl: input.artworkFileUrl || '',
+      artworkFileName: input.artworkFileName || '',
       artworkThumbnailUrl: input.artworkThumbnailUrl || '',
       logoPlacement: ['TOP_LID', 'FRONT'].includes(input.logoPlacement) ? input.logoPlacement : 'FRONT',
       hideEpackMark: input.hideEpackMark === true || input.removeEpackLogo === true,
@@ -58,16 +63,20 @@
     return {
       id: makeId('BID'),
       supplierId: supplier.id,
+      workshopId: supplier.workshopId || supplier.id,
       supplierName: supplier.name,
       workshop: {
+        id: supplier.workshopId || supplier.id,
         supportedCategories: Array.isArray(supplier.supportedCategories) ? supplier.supportedCategories : [],
         monthlyCapacity: Number(supplier.monthlyCapacity) || 0,
         monthlyUsed: Number(supplier.monthlyUsed) || 0,
         minimumOrderQuantity: Number(supplier.minimumOrderQuantity) || 0,
         isVerified: supplier.isVerified === true,
         region: supplier.region || '',
+        machines: supplier.machines || '',
         shortDescription: supplier.shortDescription || '',
         portfolioFileUrl: supplier.portfolioFileUrl || '',
+        portfolioFileName: supplier.portfolioFileName || '',
         portfolioUpdatedAt: supplier.portfolioUpdatedAt || ''
       },
       unitPrice: Number(bidInput.unitPrice),
@@ -76,19 +85,29 @@
     };
   }
 
-  function createOrder(rfq, bid) {
+  function createOrder(rfq, bid, userId) {
     if (!rfq || rfq.status !== 'Quoted') throw new Error('Yêu cầu này không còn ở trạng thái chờ chốt báo giá.');
-    if (!bid) throw new Error('Không tìm thấy báo giá đã chọn.');
+    if (!bid || !(rfq.bids || []).some(item => item.id === bid.id)) throw new Error('Không tìm thấy báo giá đã chọn.');
     const hideEpackMark = rfq.hideEpackMark === true || rfq.removeEpackLogo === true;
     const logoRemovalFee = hideEpackMark ? window.EPackPricingRules.WHITE_LABEL_FEE : 0;
+    const productSubtotal = Number(bid.unitPrice) * Number(rfq.quantity);
+    const subtotal = productSubtotal + logoRemovalFee;
+    const shippingFee = 0;
+    const totalAmount = subtotal + shippingFee;
     return {
       id: `EP-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      sourceType: 'rfq',
+      userId: String(userId || rfq.userId || ''),
       rfqId: rfq.id,
       bidId: bid.id,
+      rfqQuoteId: bid.id,
+      rfqStatus: 'Accepted',
       buyerName: rfq.buyerName,
-      supplierId: bid.supplierId,
+      workshopId: bid.workshopId || bid.supplierId,
+      supplierId: bid.workshopId || bid.supplierId,
       supplierName: bid.supplierName,
       productId: rfq.productId,
+      savedDesignId: rfq.savedDesignId || '',
       productName: rfq.productName,
       productCategory: rfq.productCategory || '',
       dimensions: { ...rfq.dimensions },
@@ -96,16 +115,32 @@
       finish: rfq.finish,
       quantity: rfq.quantity,
       logoUrl: rfq.logoUrl || '',
+      logoFileName: rfq.logoFileName || '',
       logoThumbnailUrl: rfq.logoThumbnailUrl || '',
       artworkFileUrl: rfq.artworkFileUrl || '',
+      artworkFileName: rfq.artworkFileName || '',
       artworkThumbnailUrl: rfq.artworkThumbnailUrl || '',
       logoPlacement: rfq.logoPlacement || 'FRONT',
       hideEpackMark,
       removeEpackLogo: hideEpackMark,
       logoRemovalFee,
       unitPrice: bid.unitPrice,
-      total: bid.unitPrice * rfq.quantity + logoRemovalFee,
-      status: 'Confirmed',
+      subtotal,
+      discountAmount: 0,
+      shippingFee,
+      depositAmount: Math.round(totalAmount * 0.5),
+      totalAmount,
+      total: totalAmount,
+      paymentStatus: 'unpaid',
+      items: [{
+        productId: rfq.productId,
+        variantId: rfq.productId,
+        savedDesignId: rfq.savedDesignId || '',
+        quantity: Number(rfq.quantity),
+        unitPrice: Number(bid.unitPrice),
+        lineTotal: subtotal
+      }],
+      status: 'Accepted',
       createdAt: new Date().toISOString()
     };
   }
@@ -114,6 +149,9 @@
     if (!ORDER_STATUSES.includes(next)) throw new Error('Trạng thái đơn hàng không hợp lệ.');
     const currentIndex = ORDER_STATUSES.indexOf(current);
     const nextIndex = ORDER_STATUSES.indexOf(next);
+    if (current === 'FILE_REVIEW') {
+      throw new Error('Chỉ duyệt file in đạt chuẩn mới được chuyển đơn sang sản xuất.');
+    }
     if (nextIndex !== currentIndex + 1) throw new Error(`Chỉ có thể chuyển từ ${STATUS_LABELS[current] || current} sang bước kế tiếp.`);
     return next;
   }
@@ -123,7 +161,7 @@
     const fileName = String(fileInfo.name || fileInfo.fileName || fileInfo.file?.name || '').trim();
     const rawExtension = String(fileInfo.extension || fileName.match(/\.[^.]+$/)?.[0] || '').toLowerCase();
     const extension = rawExtension && !rawExtension.startsWith('.') ? `.${rawExtension}` : rawExtension;
-    const allowedExtensions = ['.pdf', '.ai', '.svg', '.png'];
+    const allowedExtensions = ['.pdf', '.ai', '.svg', '.png', '.jpg', '.jpeg', '.webp'];
     const issues = [];
 
     if (!allowedExtensions.includes(extension)) {

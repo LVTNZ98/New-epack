@@ -1,5 +1,5 @@
 (function () {
-  const startsAt = new Date().toISOString();
+  const startsAt = '2026-12-18T00:00:00.000Z';
 
   // Add campaigns here with the same camelCase fields as the future Vouchers entity.
   // Set eligibility flags and limits explicitly so frontend rules can migrate to ASP.NET Core unchanged.

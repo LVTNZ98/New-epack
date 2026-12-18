@@ -18,10 +18,7 @@
       const remaining = window.EPackMockDb
         ? window.EPackMockDb.getVoucherRemaining(promotion.code, promotion.remaining)
         : promotion.remaining;
-      const startsAt = window.EPackMockDb
-        ? window.EPackMockDb.getVoucherStartDate(promotion.code, campaign.startsAt)
-        : campaign.startsAt;
-      const startTime = Date.parse(startsAt);
+      const startTime = Date.parse(campaign.startsAt);
       const validDays = Number(campaign.validDays);
       const isWithinValidity = Number.isFinite(startTime)
         && Number.isFinite(validDays)

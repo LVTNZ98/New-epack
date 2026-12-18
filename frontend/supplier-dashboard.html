@@ -39,6 +39,9 @@
             <label class="field"><span>Công suất tối đa / tháng</span><input name="monthlyCapacity" type="number" min="1" value="50000" required></label>
             <label class="field"><span>Dòng sản phẩm thế mạnh</span><input name="strengths" value="Hộp giấy, Túi giấy" required></label>
             <label class="field"><span>Máy móc</span><input name="machines" value="Máy in Offset, Máy in Kỹ thuật số" required></label>
+            <label class="field" style="grid-column:1/-1"><span>Mô tả ngắn về xưởng</span><textarea name="shortDescription" maxlength="500" placeholder="Giới thiệu năng lực và điểm mạnh của xưởng (tối đa 500 ký tự)"></textarea></label>
+            <label class="field" style="grid-column:1/-1"><span>Tải lên hồ sơ năng lực (PDF/DOCX/Ảnh)</span><input id="portfolioInput" type="file" accept=".pdf,.docx,.png,.jpg,.jpeg,.svg,.webp,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,image/png,image/jpeg,image/svg+xml,image/webp"><small>Hỗ trợ PDF, DOCX, PNG, JPG, JPEG, SVG hoặc WebP · tối đa 10 MB</small></label>
+            <p class="muted small" id="portfolioUploadStatus" role="status" style="grid-column:1/-1"></p>
             <label class="field" style="grid-column:1/-1"><span>Ghi chú năng lực</span><textarea name="notes">Nhận in offset số lượng lớn, hỗ trợ in mẫu và kiểm màu.</textarea></label>
             <button class="btn btn-primary" type="submit">Lưu cài đặt</button>
             <p class="muted small" id="supplierProfileSaved" role="status" hidden>Hồ sơ năng lực đã được lưu.</p>
@@ -61,6 +64,6 @@
     </form>
   </dialog>
   <div id="siteFooter"></div><div id="aiWidget"></div>
-  <script src="js/businessRules/authRules.js"></script><script src="js/businessRules/pricingRules.js"></script><script src="js/businessRules/rfqOrderRules.js"></script><script src="js/businessRules/matchingRules.js"></script><script src="js/businessRules/index.js"></script><script src="js/mockDb.js"></script><script src="js/store.js"></script><script src="js/app.js"></script><script src="js/apiService.js"></script><script src="js/dashboard.js"></script>
+  <script src="js/businessRules/authRules.js"></script><script src="js/businessRules/pricingRules.js"></script><script src="js/businessRules/rfqOrderRules.js"></script><script src="js/businessRules/matchingRules.js"></script><script src="js/businessRules/index.js"></script><script src="js/mockDb.js"></script><script src="js/store.js"></script><script src="js/app.js"></script><script src="js/apiService.js"></script><script src="js/uploadService.js"></script><script src="js/dashboard.js"></script>
 </body>
 </html>

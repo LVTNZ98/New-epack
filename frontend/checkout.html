@@ -41,13 +41,13 @@
           <label class="field"><span>Email hoặc số điện thoại</span><input id="customerContact" name="contact" required autocomplete="email" placeholder="ban@thuonghieu.vn"></label>
           <label class="field"><span>Địa chỉ nhận hàng / ghi chú</span><textarea id="customerAddress" name="address" placeholder="Tỉnh/thành, quận/huyện hoặc ghi chú giao hàng"></textarea></label>
           <button class="btn btn-primary" type="submit" name="checkoutAction" value="rfq">Gửi yêu cầu báo giá →</button>
-          <button class="btn btn-outline" type="submit" name="checkoutAction" value="pay">Gửi yêu cầu &amp; mở thanh toán mô phỏng</button>
+          <button class="btn btn-outline" type="submit" name="checkoutAction" value="pay">Mua mẫu có giá cố định &amp; thanh toán</button>
         </form>
       </aside>
     </div>
   </main>
   <div id="siteFooter"></div><div id="aiWidget"></div>
-  <script src="js/businessRules/authRules.js"></script><script src="js/businessRules/pricingRules.js"></script><script src="js/businessRules/rfqOrderRules.js"></script><script src="js/businessRules/matchingRules.js"></script><script src="js/businessRules/paymentRules.js"></script><script src="js/data/vouchers.js"></script><script src="js/businessRules/voucherRules.js"></script><script src="js/businessRules/index.js"></script><script src="js/mockDb.js"></script><script src="js/store.js"></script><script src="js/app.js"></script><script src="js/paymentModal.js"></script>
+  <script src="js/businessRules/authRules.js"></script><script src="js/businessRules/pricingRules.js"></script><script src="js/businessRules/rfqOrderRules.js"></script><script src="js/businessRules/matchingRules.js"></script><script src="js/businessRules/paymentRules.js"></script><script src="js/data/vouchers.js"></script><script src="js/businessRules/voucherRules.js"></script><script src="js/businessRules/index.js"></script><script src="js/mockDb.js"></script><script src="js/store.js"></script><script src="js/app.js"></script><script src="js/apiService.js"></script><script src="js/paymentModal.js"></script>
   <script>
     (function(){
       const store=window.EPackStore,ui=window.EPackUI;
@@ -126,7 +126,6 @@
         updateSummary();
       }
       async function beginPayment(order,provider,paymentType){
-        if(['deposited','paid'].includes(order.paymentStatus))throw new Error('Đơn hàng này đã được thanh toán.');
         const request=await window.EPackBusinessRules.payment.createPaymentRequest(order,provider,paymentType);
         const result=await window.EPackBusinessRules.payment.initiatePaymentGateway(request);
         if(result?.isSuccess){
@@ -171,11 +170,50 @@
       $('checkoutForm').addEventListener('submit',async event=>{
         event.preventDefault();
         try{
+          const action=event.submitter?.value||'rfq';
+          if(action==='rfq'){
+            if(voucherCode)throw new Error('Voucher chưa thể áp dụng trước khi xưởng xác nhận báo giá. Hãy xóa mã voucher hoặc chọn mua mẫu có giá cố định.');
+            const cart=store.getCart();
+            if(!cart.length)throw new Error('Giỏ hàng đang trống.');
+            const customerNote=`Liên hệ: ${$('customerContact').value.trim()}${$('customerAddress').value.trim()?` · Giao hàng/ghi chú: ${$('customerAddress').value.trim()}`:''}`;
+            const rfqs=await window.EPackApiService.createRfqs(cart.map(item=>{
+              const product=store.getProduct(item.productId);
+              if(!product)throw new Error('Một sản phẩm trong giỏ không còn tồn tại.');
+              const config=item.config||{};
+              return {
+                productId:item.productId,
+                savedDesignId:config.savedDesignId||'',
+                productName:product.name,
+                productCategory:product.category,
+                minOrderQuantity:product.minOrderQuantity,
+                dimensions:{length:config.dimensions?.[0]||product.dimensions[0],width:config.dimensions?.[1]||product.dimensions[1],height:config.dimensions?.[2]||product.dimensions[2]},
+                material:config.material||product.material,
+                finish:config.finish||product.finish,
+                quantity:item.quantity,
+                logoUrl:config.logoUrl||'',
+                logoFileName:config.logoFileName||config.logoName||'',
+                logoThumbnailUrl:config.logoThumbnailUrl||'',
+                artworkFileUrl:config.artworkFileUrl||'',
+                artworkFileName:config.artworkFileName||'',
+                artworkThumbnailUrl:config.artworkThumbnailUrl||'',
+                logoPlacement:config.logoPlacement||'FRONT',
+                hideEpackMark:config.hideEpackMark===true,
+                neededBy:'',
+                notes:customerNote
+              };
+            }));
+            store.clearCart();
+            $('checkoutSuccess').hidden=false;
+            $('checkoutSuccess').innerHTML=`<strong>Đã gửi ${rfqs.length} yêu cầu báo giá:</strong> ${rfqs.map(rfq=>ui.escape(rfq.id)).join(', ')}. Theo dõi phản hồi trong <a class="link-green" href="buyer-dashboard.html#buyer-rfqs">Dashboard khách hàng</a>.`;
+            $('checkoutForm').reset();$('customerName').value=store.getProfile().name==='Khách hàng E-PACK'?'':store.getProfile().name||'';$('customerContact').value=store.getProfile().email||store.getProfile().phone||'';
+            render();
+            return;
+          }
           const paymentProvider=$('paymentProvider').value;
           const paymentType=$('paymentType').value;
           const order=store.checkout({customer:$('customerName').value.trim(),contact:$('customerContact').value.trim(),address:$('customerAddress').value.trim(),voucherCode});
           $('checkoutSuccess').hidden=false;
-          $('checkoutSuccess').innerHTML=`<strong>Đã ghi nhận yêu cầu ${ui.escape(order.id)}.</strong> Theo dõi đơn trong <a class="link-green" href="account.html">tài khoản khách hàng</a>, hoặc thanh toán/thử lại tại đây. <button class="btn btn-outline btn-small" type="button" data-checkout-order-payment="${ui.escape(order.id)}">Mở thanh toán cho đơn này</button>`;
+          $('checkoutSuccess').innerHTML=`<strong>Đã tạo đơn mua mẫu ${ui.escape(order.id)}.</strong> Tổng ${ui.money(order.totalAmount)} · Theo dõi trong <a class="link-green" href="buyer-dashboard.html#buyer-orders">Dashboard khách hàng</a> hoặc tiếp tục thanh toán. <button class="btn btn-outline btn-small" type="button" data-checkout-order-payment="${ui.escape(order.id)}">Mở thanh toán cho đơn này</button>`;
           $('checkoutForm').reset();voucherCode='';$('voucherInput').value='';render();
           if(event.submitter?.value==='pay'){
             await beginPayment(order,paymentProvider,paymentType);

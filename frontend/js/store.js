@@ -145,9 +145,12 @@
         dimensions:Array.isArray(config.dimensions) ? config.dimensions.map(value => Math.max(1,Number(value) || 1)) : [...product.dimensions],
         material:config.material || product.material,
         finish:config.finish || product.finish,
+        savedDesignId:config.savedDesignId || '',
         logoName:config.logoName || '',
+        logoFileName:config.logoFileName || '',
         logoUrl:typeof config.logoUrl === 'string' && !config.logoUrl.startsWith('blob:') ? config.logoUrl : '',
         logoThumbnailUrl:config.logoThumbnailUrl || '',
+        artworkFileName:config.artworkFileName || '',
         artworkFileUrl:typeof config.artworkFileUrl === 'string' && !config.artworkFileUrl.startsWith('blob:') ? config.artworkFileUrl : '',
         artworkThumbnailUrl:config.artworkThumbnailUrl || '',
         logoPlacement:['TOP_LID','FRONT'].includes(config.logoPlacement) ? config.logoPlacement : 'FRONT',
@@ -188,8 +191,8 @@
     const user = window.EPackMockDb.getSession();
     const orders = getOrders();
     const userOrders = user ? orders.filter(order => order.userId === user.id
-      || order.contact === user.email
-      || order.customer === user.fullName) : [];
+      && (['deposited', 'paid'].includes(String(order.paymentStatus || '').toLowerCase())
+        || order.status === 'Completed')) : [];
     return {
       userId: user?.id || 'guest',
       isNewCustomer: userOrders.length === 0,
@@ -211,10 +214,12 @@
 
   function addOrder(order) {
     const orders = getOrders();
+    const id = order.id || `EP-${Date.now().toString().slice(-8)}`;
     const created = {
-      id:`EP-${Date.now().toString().slice(-8)}`,
-      createdAt:new Date().toISOString().slice(0,10),
-      status:'Chờ báo giá',
+      id,
+      orderCode:order.orderCode || id,
+      createdAt:new Date().toISOString(),
+      status:'AwaitingPayment',
       ...order
     };
     orders.unshift(created);
@@ -230,8 +235,55 @@
     const voucher = voucherCode ? applyVoucher(voucherCode,amount) : {valid:true,discount:0,total:amount};
     if (voucherCode && !voucher.valid) throw new Error(voucher.message);
     const user = window.EPackMockDb.getSession();
-    if (voucherCode) window.EPackBusinessRules.voucher.consumeVoucherUsage(voucherCode, user?.id || 'guest');
-    const order = addOrder({userId:user?.id || '',customer,contact,address,status:'Chờ báo giá',total:voucher.total,discount:voucher.discount,voucherCode:voucherCode || '',items:cart});
+    const shippingFee = 0;
+    const totalAmount = Math.max(0, voucher.total + shippingFee);
+    let whiteLabelFeeRemaining = cart.some(item => item.config?.hideEpackMark || item.config?.removeEpackLogo)
+      ? window.EPackBusinessRules.pricing.WHITE_LABEL_FEE
+      : 0;
+    const items = cart.map(item => {
+      const product = getProduct(item.productId);
+      if (!product || product.active === false) throw new Error('Một sản phẩm trong giỏ không còn được bán.');
+      const price = pricing(item);
+      const whiteLabelFee = item.config?.hideEpackMark || item.config?.removeEpackLogo
+        ? Math.min(whiteLabelFeeRemaining, window.EPackBusinessRules.pricing.WHITE_LABEL_FEE)
+        : 0;
+      whiteLabelFeeRemaining -= whiteLabelFee;
+      return {
+        productId:item.productId,
+        variantId:item.productId,
+        savedDesignId:item.config?.savedDesignId || '',
+        quantity:Number(item.quantity),
+        unitPrice:price.unit,
+        lineTotal:price.total + whiteLabelFee,
+        config:{...item.config}
+      };
+    });
+    const order = addOrder({
+      sourceType:'catalog',
+      fixedPrice:true,
+      userId:user.id,
+      workshopId:'',
+      rfqId:'',
+      bidId:'',
+      rfqQuoteId:'',
+      voucherId:'',
+      customer,
+      contact,
+      address,
+      subtotal:amount,
+      discountAmount:voucher.discount,
+      shippingFee,
+      totalAmount,
+      total:totalAmount,
+      depositAmount:Math.round(totalAmount * 0.5),
+      paymentStatus:'unpaid',
+      voucherCode:voucherCode || '',
+      voucherUsageApplied:!voucherCode,
+      savedDesignId:items.length===1?items[0].savedDesignId:'',
+      artworkFileUrl:cart.length===1?(cart[0].config?.artworkFileUrl||''):'',
+      artworkFileName:cart.length===1?(cart[0].config?.artworkFileName||''):'',
+      items
+    });
     clearCart();
     return order;
   }
@@ -266,17 +318,33 @@
 
   function saveProfile(profile) { return write('profile',profile); }
   function saveOrders(orders) { return write('orders',orders); }
-  function updateOrderPaymentStatus(orderId, paymentStatus, isSuccess, paymentAmount) {
+  function updateOrderPaymentStatus(orderId, paymentStatus, isSuccess, paymentAmount, voucherUsageApplied) {
     const orders = getOrders();
     const order = orders.find(item => item.id === orderId);
-    if (!order) return false;
+    const user = window.EPackMockDb.getSession();
+    if (!order || !user || (user.role !== 'Admin' && order.userId !== user.id)) return false;
     order.paymentStatus = paymentStatus;
     if (isSuccess) {
-      order.status = 'InProduction';
-      if (paymentStatus === 'deposited') order.depositAmount = Number(paymentAmount) || 0;
+      order.status = 'FILE_REVIEW';
+      order.preflightStatus = 'pending';
+      order.voucherUsageApplied = Boolean(voucherUsageApplied || !order.voucherCode);
+      if (paymentStatus === 'deposited') order.depositAmount = Number(paymentAmount) || order.depositAmount;
     }
     write('orders', orders);
     return true;
+  }
+  function approveOrderArtwork(orderId, fileInfo) {
+    window.EPackBusinessRules.auth.requireRole(window.EPackMockDb.getSession(), ['Admin']);
+    const orders = getOrders();
+    const order = orders.find(item => item.id === orderId);
+    if (!order) throw new Error('Không tìm thấy đơn hàng.');
+    if (order.status !== 'FILE_REVIEW') throw new Error('Chỉ đơn đang chờ duyệt file mới được kiểm tra.');
+    const preflight = window.EPackBusinessRules.rfqOrder.runMockPreflightCheck(fileInfo);
+    if (preflight.status !== 'PASSED') throw new Error(preflight.notes);
+    order.preflightStatus = preflight.status;
+    order.status = 'IN_PRODUCTION';
+    write('orders',orders);
+    return order;
   }
   function saveVouchers(vouchers) { return write('vouchers',vouchers); }
   function getDemoSession() { return read('demoSession',null); }
@@ -286,7 +354,7 @@
   window.EPackStore = {
     getCategories,getProducts,getProduct,saveProducts,getCart,addToCart,updateCartItem,removeCartItem,clearCart,
     pricing,subtotal,applyVoucher,checkout,addOrder,getWishlist,toggleWishlist,getViewed,recordViewed,
-    getOrders,getOrderById,updateOrderPaymentStatus,saveOrders,getVouchers,saveVouchers,saveLogo,getLogos,getDesigns,saveDesign,getProfile:()=>read('profile',{}),saveProfile,
+    getOrders,getOrderById:orderId=>{const order=getOrderById(orderId);const user=window.EPackMockDb.getSession();return order&&user&&(user.role==='Admin'||order.userId===user.id)?order:null;},updateOrderPaymentStatus,approveOrderArtwork,saveOrders,getVouchers,saveVouchers,saveLogo,getLogos,getDesigns,saveDesign,getProfile:()=>read('profile',{}),saveProfile,
     getDemoSession,saveDemoSession,clearDemoSession
   };
 

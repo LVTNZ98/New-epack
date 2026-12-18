@@ -49,7 +49,31 @@
     if (!['MOMO', 'VNPAY'].includes(provider)) throw new Error('Cổng thanh toán không được hỗ trợ.');
     if (!['deposit', 'full'].includes(paymentType)) throw new Error('Loại thanh toán không hợp lệ.');
 
-    const total = Number(order.total ?? order.totalAmount);
+    const storedOrder = window.EPackApiService?.getOrderById(order.id)
+      || window.EPackStore?.getOrderById(order.id);
+    if (!storedOrder) throw new Error('Đơn hàng không tồn tại hoặc bạn không có quyền thanh toán.');
+    order = storedOrder;
+    const status = String(order.status || '').trim().toUpperCase();
+    if (['PENDING', 'QUOTED', 'CHỜ BÁO GIÁ', 'AWAITING_QUOTE'].includes(status)) {
+      throw new Error('Chỉ có thể thanh toán đơn mẫu cố định hoặc RFQ đã chốt xưởng.');
+    }
+    if (['deposited', 'paid'].includes(String(order.paymentStatus || '').toLowerCase())) {
+      throw new Error('Đơn hàng này đã được thanh toán.');
+    }
+    if (order.sourceType === 'rfq') {
+      if (status !== 'ACCEPTED' || String(order.rfqStatus || '').toUpperCase() !== 'ACCEPTED'
+        || !String(order.workshopId || '').trim() || !String(order.bidId || '').trim()) {
+        throw new Error('RFQ cần được khách hàng chốt xưởng trước khi thanh toán.');
+      }
+    } else if (order.sourceType === 'catalog') {
+      if (order.fixedPrice !== true || status !== 'AWAITINGPAYMENT') {
+        throw new Error('Chỉ đơn mua mẫu có giá cố định và đang chờ thanh toán mới được tạo giao dịch.');
+      }
+    } else {
+      throw new Error('Đơn hàng chưa có nguồn mua hợp lệ để thanh toán.');
+    }
+
+    const total = Number(order.totalAmount ?? order.total);
     if (!Number.isFinite(total) || total <= 0) throw new Error('Tổng giá trị đơn hàng phải lớn hơn 0.');
     const amount = paymentType === 'deposit'
       ? Math.round(Number(order.depositAmount) > 0 ? Number(order.depositAmount) : total * 0.5)
@@ -57,6 +81,9 @@
     if (!Number.isFinite(amount) || amount <= 0 || amount > total) throw new Error('Số tiền thanh toán không hợp lệ.');
 
     const config = await getConfig();
+    if (!isRealPaymentEnabled(config) && window.EPackMockDb?.hasPendingPaymentForOrder?.(order.id)) {
+      throw new Error('Đơn hàng đang có một giao dịch thanh toán cần xử lý.');
+    }
     const transactionRef = makeTransactionRef(provider);
     return {
       orderId: String(order.id),
@@ -132,7 +159,7 @@
     const order = window.EPackApiService?.getOrderById(payment.orderId)
       || window.EPackStore?.getOrderById(payment.orderId);
     if (!order) throw new Error('Không tìm thấy đơn hàng liên kết với giao dịch.');
-    const orderTotal = Number(order.total ?? order.totalAmount);
+    const orderTotal = Number(order.totalAmount ?? order.total);
     const expectedAmount = payment.paymentType === 'deposit'
       ? Math.round(Number(order.depositAmount) > 0 ? Number(order.depositAmount) : orderTotal * 0.5)
       : orderTotal;
@@ -157,6 +184,12 @@
     const storeOrder = window.EPackStore?.getOrderById(payment.orderId);
     if (!apiOrder && !storeOrder) throw new Error('Không tìm thấy đơn hàng liên kết với giao dịch.');
 
+    if (isSuccess) {
+      const order = apiOrder || storeOrder;
+      if (order.voucherCode && order.voucherUsageApplied !== true) {
+        window.EPackBusinessRules.voucher.consumeVoucherUsage(order.voucherCode, order.userId);
+      }
+    }
     const updatedPayment = window.EPackMockDb.updatePaymentStatus(
       transactionRef,
       isSuccess ? 'paid' : 'failed',
@@ -168,18 +201,22 @@
     const updateOrder = apiOrder
       ? window.EPackApiService.updateOrderPaymentStatus
       : window.EPackStore.updateOrderPaymentStatus;
-    updateOrder.call(
+    const orderUpdated = updateOrder.call(
       apiOrder ? window.EPackApiService : window.EPackStore,
       payment.orderId,
       paymentStatus,
       true,
-      payment.amount
+      payment.amount,
+      Boolean((apiOrder || storeOrder).voucherCode)
     );
+    if (!orderUpdated) throw new Error('Thanh toán đã ghi nhận nhưng không thể cập nhật trạng thái đơn hàng.');
     return {
       payment: updatedPayment,
-      order: apiOrder || storeOrder,
+      order: apiOrder
+        ? window.EPackApiService.getOrderById(payment.orderId)
+        : window.EPackStore.getOrderById(payment.orderId),
       paymentStatus,
-      orderStatus: 'InProduction'
+      orderStatus: 'FILE_REVIEW'
     };
   }
 
@@ -199,7 +236,7 @@
       ...synced,
       isSuccess: result.isSuccess,
       message: result.isSuccess
-        ? 'Thanh toán đã được xác nhận. Đơn hàng đang được chuyển sang sản xuất.'
+        ? 'Thanh toán đã được xác nhận. Đơn hàng đang chờ duyệt file in.'
         : 'Giao dịch thất bại hoặc đã bị hủy. Bạn có thể thử thanh toán lại.'
     };
   }

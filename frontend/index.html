@@ -45,7 +45,7 @@
                   <span aria-hidden="true">+</span> <span data-logo-toggle-label>Thử dán logo mẫu</span>
                 </button>
                 <button class="hero-preview-upload" id="heroPreviewUpload" type="button">Tải logo của bạn</button>
-                <input id="heroPreviewLogoFile" type="file" accept="image/png, image/jpeg, image/svg+xml" hidden>
+                <input id="heroPreviewLogoFile" type="file" accept=".png,.jpg,.jpeg,.svg,.webp,image/png,image/jpeg,image/svg+xml,image/webp" hidden>
               </div>
             </div>
             <div class="hero-preview-stage">
@@ -277,6 +277,7 @@
   <div id="aiWidget"></div>
   <script src="js/businessRules/authRules.js"></script><script src="js/businessRules/pricingRules.js"></script><script src="js/businessRules/rfqOrderRules.js"></script><script src="js/businessRules/matchingRules.js"></script><script src="js/data/vouchers.js"></script><script src="js/businessRules/voucherRules.js"></script><script src="js/businessRules/index.js"></script><script src="js/mockDb.js"></script><script src="js/store.js"></script>
   <script src="js/app.js"></script>
+  <script src="js/uploadService.js"></script>
   <script src="js/data/promotions.js"></script>
   <script>
     (function(){
@@ -322,11 +323,17 @@
         const sampleLogoMarkup=logoLayer.innerHTML;
         const previewAction=document.getElementById('heroPreviewAction');
         let uploadedLogoData='';
+        let uploadedLogoUrl='';
         let logoReadToken=0;
         let logoReadPending=false;
         let logoPosition={x:50,y:50};
         let dragState=null;
         let isUserEngaged=false;
+        function clearUploadedLogo(){
+          if(uploadedLogoUrl.startsWith('blob:'))URL.revokeObjectURL(uploadedLogoUrl);
+          uploadedLogoUrl='';
+          uploadedLogoData='';
+        }
         let welcomeTimer=null;
         let studioTimer=null;
         function clearWelcomeTimers(){
@@ -439,7 +446,7 @@
           const enabled=logoToggle.getAttribute('aria-pressed')!=='true';
           logoReadToken++;
           logoReadPending=false;
-          uploadedLogoData='';
+          clearUploadedLogo();
           if(enabled){
             logoLayer.innerHTML=sampleLogoMarkup;
             logoLayer.dataset.source='sample';
@@ -481,50 +488,45 @@
         logoLayer.addEventListener('pointercancel',finishLogoDrag);
         logoLayer.addEventListener('lostpointercapture',finishLogoDrag);
         logoUpload.addEventListener('click',()=>{engageStudio();logoFile.click();});
-        logoFile.addEventListener('change',()=>{
+        logoFile.addEventListener('change',async()=>{
           const file=logoFile.files?.[0];
           logoFile.value='';
           if(!file)return;
           engageStudio();
-          if(!['image/png','image/jpeg','image/svg+xml'].includes(file.type)){
-            ui.toast('Vui lòng chọn ảnh PNG, JPEG hoặc SVG.',true);
-            return;
-          }
           const token=++logoReadToken;
           logoReadPending=true;
-          const reader=new FileReader();
-          reader.addEventListener('load',()=>{
-            if(token!==logoReadToken)return;
-            logoReadPending=false;
-            if(typeof reader.result!=='string'||!reader.result.startsWith('data:image/')){
-              ui.toast('Không thể đọc tệp logo đã chọn.',true);
+          try{
+            const asset=await window.EPackUploadService.uploadDesignAsset(file,'logo');
+            if(token!==logoReadToken){
+              if(asset.fileUrl.startsWith('blob:'))URL.revokeObjectURL(asset.fileUrl);
               return;
             }
+            logoReadPending=false;
+            clearUploadedLogo();
             const image=document.createElement('img');
             image.alt='';
             image.addEventListener('error',()=>{
               if(token!==logoReadToken)return;
-              uploadedLogoData='';
+              clearUploadedLogo();
               setLogoVisible(false);
               ui.toast('Không thể hiển thị tệp logo đã chọn.',true);
             },{once:true});
-            image.src=reader.result;
+            image.src=asset.fileUrl;
             logoLayer.replaceChildren(image);
             logoLayer.dataset.source='upload';
-            uploadedLogoData=reader.result;
+            uploadedLogoData=asset.thumbnailUrl;
+            uploadedLogoUrl=asset.fileUrl;
             resetLogoPosition();
             setLogoVisible(true);
             logoToggle.setAttribute('aria-pressed','false');
             logoToggleLabel.textContent='Thử dán logo mẫu';
             logoToggleIcon.textContent='+';
-          });
-          reader.addEventListener('error',()=>{
+          }catch(error){
             if(token===logoReadToken){
               logoReadPending=false;
-              ui.toast('Không thể đọc tệp logo đã chọn.',true);
+              ui.toast(error.message,true);
             }
-          },{once:true});
-          reader.readAsDataURL(file);
+          }
         });
         previewAction.addEventListener('click',event=>{
           event.preventDefault();
@@ -551,6 +553,7 @@
           }
           window.location.href=previewAction.href;
         });
+        window.addEventListener('pagehide',clearUploadedLogo,{once:true});
       }
       async function copyVoucherCode(code){
         if(navigator.clipboard?.writeText){

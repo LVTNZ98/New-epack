@@ -38,10 +38,7 @@
   }
 
   function isWithinValidity(campaign, now = Date.now()) {
-    const startDate = window.EPackMockDb
-      ? window.EPackMockDb.getVoucherStartDate(campaign.code, campaign.startsAt)
-      : campaign.startsAt;
-    const startsAt = Date.parse(startDate);
+    const startsAt = Date.parse(campaign.startsAt);
     const validDays = Number(campaign.validDays);
     return Number.isFinite(startsAt)
       && Number.isFinite(validDays)

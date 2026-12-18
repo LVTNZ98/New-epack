@@ -29,6 +29,8 @@
       strengths: 'Hộp giấy, Túi giấy',
       machines: 'Máy in Offset, Máy in Kỹ thuật số',
       notes: 'Nhận in offset số lượng lớn, hỗ trợ in mẫu và kiểm màu.',
+      userId: 'member-supplier-1',
+      workshopId: 'member-supplier-1',
       shortDescription: '',
       portfolioFileUrl: '',
       portfolioUpdatedAt: ''
@@ -36,6 +38,7 @@
     rfqs: [
       {
         id: 'RFQ-260601',
+        userId: 'member-customer-1',
         buyerName: 'Cà Phê Mộc',
         productId: 'bag-3',
         productName: 'Túi giấy Đáy dẹp',
@@ -53,6 +56,7 @@
       },
       {
         id: 'RFQ-260602',
+        userId: 'member-customer-1',
         buyerName: 'Cà Phê Mộc',
         productId: 'box-1',
         productName: 'Hộp giấy Nắp gài',
@@ -68,8 +72,8 @@
         notes: 'Ép kim logo mặt trước.',
         status: 'Quoted',
         bids: [
-          { id: 'BID-260601', supplierId: 'saigon-print', supplierName: 'Xưởng In Sài Gòn', workshop: { supportedCategories: ['box', 'bag'], monthlyCapacity: 50000, isVerified: true, region: 'TP. Hồ Chí Minh' }, unitPrice: 4200, leadTimeDays: 12, notes: 'Có thể hỗ trợ mẫu ép kim trước khi sản xuất.' },
-          { id: 'BID-260602', supplierId: 'dong-nai-pack', supplierName: 'Bao Bì Đồng Nai', workshop: { supportedCategories: ['box', 'bag', 'tube'], monthlyCapacity: 30000, isVerified: true, region: 'Đồng Nai' }, unitPrice: 3950, leadTimeDays: 15, notes: 'Máy Offset, kiểm màu và duyệt mẫu trước khi in.' }
+          { id: 'BID-260601', supplierId: 'member-supplier-1', workshopId: 'member-supplier-1', supplierName: 'Xưởng In Tân Bình', workshop: { supportedCategories: ['box', 'bag'], monthlyCapacity: 50000, machines: 'Máy in Offset, Máy in Kỹ thuật số', isVerified: true, region: 'TP. Hồ Chí Minh', shortDescription: '', portfolioFileUrl: '' }, unitPrice: 4200, leadTimeDays: 12, notes: 'Có thể hỗ trợ mẫu ép kim trước khi sản xuất.' },
+          { id: 'BID-260602', supplierId: 'member-supplier-2', workshopId: 'member-supplier-2', supplierName: 'Bao Bì Đồng Nai', workshop: { supportedCategories: ['box', 'bag', 'tube'], monthlyCapacity: 30000, machines: 'Máy in Offset', isVerified: true, region: 'Đồng Nai', shortDescription: '', portfolioFileUrl: '' }, unitPrice: 3950, leadTimeDays: 15, notes: 'Máy Offset, kiểm màu và duyệt mẫu trước khi in.' }
         ],
         createdAt: '2026-12-03T09:00:00.000Z'
       }
@@ -77,18 +81,28 @@
     orders: [
       {
         id: 'EP-260601',
+        sourceType: 'rfq',
+        userId: 'member-customer-1',
         rfqId: 'RFQ-260600',
         bidId: 'BID-260600',
+        rfqStatus: 'Accepted',
         buyerName: 'Cà Phê Mộc',
-        supplierId: 'tan-binh-print',
+        workshopId: 'member-supplier-1',
+        supplierId: 'member-supplier-1',
         supplierName: 'Xưởng In Tân Bình',
         productName: 'Hộp giấy Âm dương',
         dimensions: { length: 220, width: 160, height: 80 },
         material: 'Ivory',
         quantity: 1500,
         unitPrice: 5200,
+        subtotal: 7800000,
+        discountAmount: 0,
+        shippingFee: 0,
+        depositAmount: 3900000,
+        totalAmount: 7800000,
         total: 7800000,
-        status: 'InProduction',
+        paymentStatus: 'deposited',
+        status: 'IN_PRODUCTION',
         createdAt: '2026-11-28T09:00:00.000Z'
       }
     ]
@@ -280,16 +294,31 @@
     return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
   }
 
-  function currentBuyerName() {
-    return window.EPackMockDb.getSession()?.fullName || 'Cà Phê Mộc';
+  function currentBuyer() {
+    const user = window.EPackMockDb.getSession();
+    window.EPackBusinessRules.auth.requireRole(user, ['Customer']);
+    return user;
+  }
+
+  function getSupplierProfile(user = window.EPackMockDb.getSession()) {
+    window.EPackBusinessRules.auth.requireRole(user, ['Supplier']);
+    const workshopId = String(user.businessInfo?.workshopId || user.id);
+    return {
+      ...seedData.supplierProfile,
+      ...window.EPackMockDb.getWorkshopProfile(workshopId),
+      name: user.fullName,
+      userId: user.id,
+      workshopId
+    };
   }
 
   function currentSupplier() {
     const user = window.EPackMockDb.getSession();
-    window.EPackBusinessRules.auth.requireRole(user,['Supplier']);
-    const profile = getSupplierProfile();
+    const profile = getSupplierProfile(user);
     return {
-      id: user.id,
+      id: profile.workshopId,
+      userId: user.id,
+      workshopId: profile.workshopId,
       name: user.fullName,
       supportedCategories: String(profile.strengths || user.businessInfo?.strengths || '')
         .split(/[,;|]/).map(category => category.trim()).filter(Boolean),
@@ -298,7 +327,9 @@
       minimumOrderQuantity: Number(profile.minimumOrderQuantity) || 0,
       isVerified: user.businessInfo?.isVerified === true,
       region: profile.region || user.businessInfo?.region || '',
+      machines: profile.machines || '',
       shortDescription: profile.shortDescription || user.businessInfo?.shortDescription || '',
+      portfolioFileName: profile.portfolioFileName || user.businessInfo?.portfolioFileName || '',
       portfolioFileUrl: profile.portfolioFileUrl || user.businessInfo?.portfolioFileUrl || '',
       portfolioUpdatedAt: profile.portfolioUpdatedAt || user.businessInfo?.portfolioUpdatedAt || ''
     };
@@ -307,7 +338,8 @@
   async function getRfqsByBuyer() {
     const remoteRfqs = await getRemoteRfqs();
     const rfqs = remoteRfqs || readData().rfqs;
-    return rfqs.filter(rfq => rfq.buyerName === currentBuyerName());
+    const buyer = currentBuyer();
+    return rfqs.filter(rfq => rfq.userId === buyer.id);
   }
 
   async function getOpenRfqsForSupplier() {
@@ -316,16 +348,27 @@
     const supplier = currentSupplier();
     return rfqs.filter(rfq =>
       ['Pending', 'Quoted'].includes(rfq.status) &&
-      !(rfq.bids || []).some(bid => bid.supplierId === supplier.id)
+      !(rfq.bids || []).some(bid => (bid.workshopId || bid.supplierId) === supplier.workshopId) &&
+      window.EPackBusinessRules.matching.findMatchingWorkshops(rfq, [supplier]).length > 0
     );
   }
 
   function createLocalRfq(rfqData) {
     const data = readData();
-    const rfq = rules.createRfq(rfqData,currentBuyerName(),makeId);
+    const buyer = currentBuyer();
+    const rfq = rules.createRfq(rfqData, buyer.fullName, makeId, buyer.id);
     data.rfqs.unshift(rfq);
     writeData(data);
     return rfq;
+  }
+
+  function createLocalRfqs(rfqInputs) {
+    const data = readData();
+    const buyer = currentBuyer();
+    const rfqs = rfqInputs.map(input => rules.createRfq(input, buyer.fullName, makeId, buyer.id));
+    data.rfqs.unshift(...rfqs);
+    writeData(data);
+    return rfqs;
   }
 
   async function createRfq(rfqData) {
@@ -333,8 +376,9 @@
     const config = await getConfig();
     if (isFeatureEnabled(config, 'USE_REAL_RFQ_API')) {
       const request = {
-        buyerName: currentBuyerName(),
+        buyerName: currentBuyer().fullName,
         productId: rfqData.productId || '',
+        savedDesignId: rfqData.savedDesignId || '',
         productName: rfqData.productName,
         productCategory: rfqData.productCategory || rfqData.category || '',
         minOrderQuantity: Number(rfqData.minOrderQuantity) || 0,
@@ -347,7 +391,11 @@
         finish: rfqData.finish || '',
         quantity: Number(rfqData.quantity),
         logoUrl: rfqData.logoUrl || '',
+        logoFileName: rfqData.logoFileName || '',
         artworkFileUrl: rfqData.artworkFileUrl || '',
+        artworkFileName: rfqData.artworkFileName || '',
+        artworkThumbnailUrl: rfqData.artworkThumbnailUrl || '',
+        logoThumbnailUrl: rfqData.logoThumbnailUrl || '',
         logoPlacement: rfqData.logoPlacement || 'FRONT',
         hideEpackMark: rfqData.hideEpackMark === true,
         removeEpackLogo: rfqData.removeEpackLogo === true,
@@ -371,6 +419,18 @@
     return createLocalRfq(rfqData);
   }
 
+  async function createRfqs(rfqInputs) {
+    if (!Array.isArray(rfqInputs) || rfqInputs.length === 0) throw new Error('Giỏ hàng không có dòng sản phẩm để tạo RFQ.');
+    rfqInputs.forEach(rules.validateRfq);
+    const config = await getConfig();
+    if (isFeatureEnabled(config, 'USE_REAL_RFQ_API')) {
+      const created = [];
+      for (const input of rfqInputs) created.push(await createRfq(input));
+      return created;
+    }
+    return createLocalRfqs(rfqInputs);
+  }
+
   function submitBid(rfqId, bidData) {
     const data = readData();
     const rfq = data.rfqs.find(item => item.id === rfqId);
@@ -383,11 +443,13 @@
   }
 
   function acceptBid(rfqId, bidId) {
-    window.EPackBusinessRules.auth.requireRole(window.EPackMockDb.getSession(),['Customer']);
+    const buyer = currentBuyer();
     const data = readData();
     const rfq = data.rfqs.find(item => item.id === rfqId);
+    if (!rfq || rfq.userId !== buyer.id) throw new Error('Bạn không có quyền chốt báo giá cho yêu cầu này.');
+    if (rfq.status !== 'Quoted') throw new Error('Chỉ RFQ đang có báo giá mới được chốt xưởng.');
     const bid = rfq && rfq.bids.find(item => item.id === bidId);
-    const order = rules.createOrder(rfq,bid);
+    const order = rules.createOrder(rfq, bid, buyer.id);
     rfq.status = 'Accepted';
     rfq.acceptedBidId = bid.id;
     data.orders.unshift(order);
@@ -397,58 +459,104 @@
 
   function getOrders(role) {
     const orders = readData().orders;
+    const user = window.EPackMockDb.getSession();
     if (role === 'supplier') {
       const supplier = currentSupplier();
-      return orders.filter(order => order.supplierId === supplier.id || order.supplierId === 'tan-binh-print');
+      return orders.filter(order => order.workshopId === supplier.workshopId);
     }
-    return orders.filter(order => order.buyerName === currentBuyerName());
+    if (role === 'admin') {
+      window.EPackBusinessRules.auth.requireRole(user, ['Admin']);
+      return [...orders, ...(window.EPackStore?.getOrders() || [])];
+    }
+    const buyer = currentBuyer();
+    return [
+      ...orders.filter(order => order.userId === buyer.id),
+      ...(window.EPackStore?.getOrders() || []).filter(order => order.userId === buyer.id)
+    ];
   }
 
   function getOrderById(orderId) {
-    return readData().orders.find(order => order.id === orderId) || null;
+    const user = window.EPackMockDb.getSession();
+    if (!user) return null;
+    const order = readData().orders.find(item => item.id === orderId) || null;
+    if (!order) return null;
+    if (user.role === 'Admin') return order;
+    if (user.role === 'Customer' && order.userId === user.id) return order;
+    if (user.role === 'Supplier' && order.workshopId === String(user.businessInfo?.workshopId || user.id)) return order;
+    return null;
   }
 
-  function updateOrderPaymentStatus(orderId, paymentStatus, isSuccess, paymentAmount) {
+  function updateOrderPaymentStatus(orderId, paymentStatus, isSuccess, paymentAmount, voucherUsageApplied) {
     const data = readData();
     const order = data.orders.find(item => item.id === orderId);
-    if (!order) return false;
+    if (!order || !getOrderById(orderId)) return false;
     order.paymentStatus = paymentStatus;
     if (isSuccess) {
-      order.status = 'InProduction';
-      if (paymentStatus === 'deposited') order.depositAmount = Number(paymentAmount) || 0;
+      order.status = 'FILE_REVIEW';
+      order.preflightStatus = 'pending';
+      order.voucherUsageApplied = Boolean(voucherUsageApplied || !order.voucherCode);
+      if (paymentStatus === 'deposited') order.depositAmount = Number(paymentAmount) || order.depositAmount;
     }
     writeData(data);
     return true;
   }
 
   function updateOrderStatus(orderId, newStatus) {
-    currentSupplier();
+    const supplier = currentSupplier();
     const data = readData();
     const order = data.orders.find(item => item.id === orderId);
-    if (!order) throw new Error('Không tìm thấy đơn hàng.');
+    if (!order || order.workshopId !== supplier.workshopId) throw new Error('Bạn không có quyền cập nhật đơn hàng này.');
     order.status = rules.nextOrderStatus(order.status,newStatus);
     writeData(data);
     return order;
   }
 
-  function getSupplierProfile() {
-    return readData().supplierProfile || { ...seedData.supplierProfile };
+  function approveOrderArtwork(orderId, fileInfo) {
+    const user = window.EPackMockDb.getSession();
+    window.EPackBusinessRules.auth.requireRole(user, ['Supplier', 'Admin']);
+    const data = readData();
+    const order = data.orders.find(item => item.id === orderId);
+    if (!order) {
+      if (user.role === 'Admin' && window.EPackStore?.getOrderById(orderId)) {
+        return window.EPackStore.approveOrderArtwork(orderId, fileInfo);
+      }
+      throw new Error('Không tìm thấy đơn hàng.');
+    }
+    if (user.role === 'Supplier' && order.workshopId !== String(user.businessInfo?.workshopId || user.id)) {
+      throw new Error('Bạn không có quyền duyệt file cho đơn hàng của xưởng khác.');
+    }
+    if (order.status !== 'FILE_REVIEW') throw new Error('Chỉ đơn đang chờ duyệt file mới được kiểm tra.');
+    const preflight = rules.runMockPreflightCheck(fileInfo);
+    if (preflight.status !== 'PASSED') {
+      throw new Error(preflight.notes || 'File in chưa đạt kiểm tra preflight.');
+    }
+    order.preflightStatus = preflight.status;
+    order.status = 'IN_PRODUCTION';
+    writeData(data);
+    return order;
   }
 
   function saveSupplierProfile(profile) {
-    const data = readData();
-    data.supplierProfile = {
+    const supplier = currentSupplier();
+    const shortDescription = String(profile.shortDescription || '').trim();
+    if (shortDescription.length > 500) throw new Error('Mô tả ngắn không được vượt quá 500 ký tự.');
+    const portfolioFileUrl = String(profile.portfolioFileUrl || '').trim();
+    if (portfolioFileUrl && !/^(https?:\/\/|blob:|mock-asset:)/i.test(portfolioFileUrl)) {
+      throw new Error('Đường dẫn hồ sơ năng lực không hợp lệ.');
+    }
+    const savedProfile = {
+      ...supplier,
       name: String(profile.name || '').trim(),
       monthlyCapacity: Number(profile.monthlyCapacity) || 0,
       strengths: String(profile.strengths || '').trim(),
       machines: String(profile.machines || '').trim(),
       notes: String(profile.notes || '').trim(),
-      shortDescription: String(profile.shortDescription || '').trim(),
-      portfolioFileUrl: String(profile.portfolioFileUrl || '').trim(),
+      shortDescription,
+      portfolioFileUrl,
+      portfolioFileName: String(profile.portfolioFileName || '').trim(),
       portfolioUpdatedAt: String(profile.portfolioUpdatedAt || '').trim()
     };
-    writeData(data);
-    return data.supplierProfile;
+    return window.EPackMockDb.saveWorkshopProfile(supplier.workshopId, savedProfile);
   }
 
   async function sendChatMessage(message, history, apiUrl, signal) {
@@ -469,12 +577,14 @@
     getRfqsByBuyer,
     getOpenRfqsForSupplier,
     createRfq,
+    createRfqs,
     submitBid,
     acceptBid,
     getOrders,
     getOrderById,
     updateOrderPaymentStatus,
     updateOrderStatus,
+    approveOrderArtwork,
     getSupplierProfile,
     saveSupplierProfile,
     sendChatMessage,

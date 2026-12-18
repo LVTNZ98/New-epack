@@ -259,7 +259,7 @@
       }
       function saveCurrentDesign(config){
         const saved=savedConfig(config);
-        store.saveDesign({
+        return store.saveDesign({
           productId:product.id,
           name:product.name,
           logoPlacement:saved.logoPlacement,
@@ -378,8 +378,10 @@
           finish:$('finish').value,
           quantity:Number($('quantity').value),
           logoName,
+          logoFileName:logoAsset?.fileName||'',
           logoUrl:logoAsset?.fileUrl||'',
           logoThumbnailUrl:logoAsset?.thumbnailUrl||'',
+          artworkFileName:artworkAsset?.fileName||'',
           artworkFileUrl:artworkAsset?.fileUrl||'',
           artworkThumbnailUrl:artworkAsset?.thumbnailUrl||'',
           logoPlacement:$('logoPlacement').value,
@@ -421,8 +423,8 @@
       $('logoPlacement').addEventListener('change',()=>{updateBrandPreviews();sync3DPreview();});
       $('addToCart').addEventListener('click',()=>{
         const config=currentConfig();
-        store.addToCart(product.id,config);
-        saveCurrentDesign(config);
+        const design=saveCurrentDesign(config);
+        store.addToCart(product.id,{...config,savedDesignId:design.id});
         ui.toast('Đã thêm mẫu và thông số vào giỏ hàng.');
       });
       const rfqDialog=$('rfqDialog');
@@ -440,8 +442,10 @@
         event.preventDefault();
         const config=currentConfig();
         try{
+          const design=saveCurrentDesign(config);
           const rfq=await window.EPackApiService.createRfq({
             productId:product.id,
+            savedDesignId:design.id,
             productName:product.name,
             productCategory:product.category,
             minOrderQuantity:product.minOrderQuantity,
@@ -450,7 +454,9 @@
             finish:config.finish,
             quantity:config.quantity,
             logoUrl:persistentFileUrl(config.logoUrl),
+            logoFileName:config.logoFileName,
             artworkFileUrl:persistentFileUrl(config.artworkFileUrl),
+            artworkFileName:config.artworkFileName,
             logoPlacement:config.logoPlacement,
             hideEpackMark:config.hideEpackMark,
             removeEpackLogo:config.hideEpackMark,
@@ -459,7 +465,6 @@
             neededBy:$('rfqNeededBy').value,
             notes:$('rfqNotes').value.trim()
           });
-          saveCurrentDesign(config);
           rfqDialog.close();
           ui.toast(`Đã gửi yêu cầu ${rfq.id}. Theo dõi trong Dashboard khách hàng.`);
         }catch(error){
@@ -584,7 +589,55 @@
         updateBrandPreviews();
         updatePrice();
       }
-      document.addEventListener('DOMContentLoaded',restoreQuickStudio,{once:true});
+      function restoreSavedDesign(){
+        const designId=params.get('designId');
+        if(!designId)return false;
+        const design=store.getDesigns().find(item=>item.id===designId);
+        if(!design){ui.toast('Không tìm thấy mẫu thiết kế hoặc bạn không có quyền truy cập.',true);return true;}
+        const restoredProduct=store.getProduct(design.productId);
+        const config=design.config||{};
+        if(!restoredProduct||restoredProduct.active===false||!Array.isArray(config.dimensions)||config.dimensions.length!==3){
+          ui.toast('Cấu hình thiết kế đã lưu không hợp lệ.',true);
+          return true;
+        }
+        product=restoredProduct;
+        renderProduct(true);
+        if(product.category==='tube'){
+          $('length').value=config.dimensions[0];
+          $('height').value=config.dimensions[2];
+        }else if(product.category==='label'){
+          $('length').value=config.dimensions[0];
+          $('width').value=config.dimensions[1];
+        }else{
+          $('length').value=config.dimensions[0];
+          $('width').value=config.dimensions[1];
+          $('height').value=config.dimensions[2];
+        }
+        if([...$('material').options].some(option=>option.value===config.material))$('material').value=config.material;
+        if([...$('finish').options].some(option=>option.value===config.finish))$('finish').value=config.finish;
+        $('quantity').value=Number(config.quantity)||1000;
+        $('logoPlacement').value=['TOP_LID','FRONT'].includes(config.logoPlacement)?config.logoPlacement:'FRONT';
+        $('removeEpackLogo').checked=config.hideEpackMark===true||config.removeEpackLogo===true;
+        const logoUrl=config.logoUrl||design.logoThumbnailUrl||'';
+        if(logoUrl){
+          logoAsset={fileUrl:logoUrl,thumbnailUrl:design.logoThumbnailUrl||logoUrl,fileName:config.logoFileName||'Logo đã lưu'};
+          logoName=config.logoName||logoAsset.fileName;
+          $('logoPreview').src=logoUrl;
+          $('logoFileName').textContent=logoAsset.fileName;
+        }
+        const artworkUrl=config.artworkFileUrl||design.artworkThumbnailUrl||'';
+        if(artworkUrl){
+          artworkAsset={fileUrl:artworkUrl,thumbnailUrl:design.artworkThumbnailUrl||artworkUrl,fileName:config.artworkFileName||'Artwork đã lưu'};
+          $('artworkPreview').src=artworkUrl;
+          $('artworkFileName').textContent=artworkAsset.fileName;
+        }
+        updateBrandPreviews();
+        updatePrice();
+        return true;
+      }
+      document.addEventListener('DOMContentLoaded',()=>{
+        if(!restoreSavedDesign())restoreQuickStudio();
+      },{once:true});
       renderProduct(studio);
       if(studio)void setPreviewMode('2d');
       if(studio)$('productSelector').focus();
