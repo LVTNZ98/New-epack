@@ -1,17 +1,23 @@
 const assert = require('node:assert/strict');
+const crypto = require('node:crypto');
 const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
 const { promisify } = require('node:util');
 const { execFile } = require('node:child_process');
+const vm = require('node:vm');
 const { afterEach, beforeEach, test } = require('node:test');
 const bcrypt = require('bcryptjs');
 const request = require('supertest');
 const { createApp } = require('../src/app');
 const { createDatabase, resolveDatabasePath } = require('../src/db');
 const { calculatePrice } = require('../src/services/pricingService');
-const { signCallback } = require('../src/services/paymentService');
+const { signCallback, vnpayCanonical } = require('../src/services/paymentService');
 const { SAFE_FALLBACK, MISSING_KEY_REPLY } = require('../src/services/chatService');
+const {
+  getPublicPaymentInfo,
+  listPublicSupplierProducts
+} = require('../src/services/workshopService');
 const TEST_JWT_SECRET = 'test-jwt-secret-that-is-long-enough-for-hs256';
 const TEST_SANDBOX_PAYMENT_SECRET = 'sandbox-payment-signing-secret-for-tests';
 const execFileAsync = promisify(execFile);
@@ -65,6 +71,33 @@ async function login(username, password) {
   assert.equal(typeof response.body.token, 'string');
   return response.body;
 }
+
+test('frontend order lookup handles numeric user IDs from auth and string IDs from order DTOs', async () => {
+  const projectRoot = path.resolve(__dirname, '..', '..');
+  const apiServiceSource = await fs.readFile(
+    path.join(projectRoot, 'frontend', 'js', 'apiService.js'),
+    'utf8'
+  );
+  const order = { id: 'EP-20261221-AB12CD34', userId: '42' };
+  const windowStub = {
+    EPackBusinessRules: { rfqOrder: { STATUS_LABELS: {} } },
+    EPackMockDb: { getSession: () => ({ id: 42, role: 'Customer' }) },
+    localStorage: { getItem: () => JSON.stringify({ rfqs: [], orders: [order] }) },
+    addEventListener() {},
+    dispatchEvent() {}
+  };
+  vm.runInNewContext(apiServiceSource, {
+    window: windowStub,
+    document: { baseURI: 'http://127.0.0.1:5500/' },
+    fetch: async () => ({ status: 404 }),
+    URL,
+    URLSearchParams,
+    console: { info() {}, error() {} },
+    CustomEvent: class {}
+  });
+
+  assert.equal(windowStub.EPackApiService.getOrderById(order.id).id, order.id);
+});
 
 test('upload stores a validated graphic and serves the returned URL', async () => {
   const { token } = await login('brand.demo@epack.vn', 'Epack@2026');
@@ -196,6 +229,77 @@ test('registering a supplier creates a linked workshop atomically', async () => 
     'secure123',
     db.prepare('SELECT password_hash FROM users WHERE id = ?').get(response.body.user.id).password_hash
   ));
+});
+
+test('supplier manages private payment details and workshop-owned products', async () => {
+  const supplier = await login('xuongin.saigon@epack.vn', 'Supplier@2026');
+  const workshopId = supplier.user.businessInfo.workshopId;
+  const paymentInfo = {
+    bankName: 'Ngân hàng Demo',
+    accountHolder: 'XUONG IN TAN BINH',
+    accountNumber: '000000123456',
+    branch: 'Chi nhánh mô phỏng'
+  };
+  const savedPaymentInfo = await request(app)
+    .put('/api/workshops/me/payment')
+    .set('Authorization', `Bearer ${supplier.token}`)
+    .send(paymentInfo)
+    .expect(200);
+  assert.deepEqual(savedPaymentInfo.body, { workshopId: String(workshopId), ...paymentInfo });
+  assert.deepEqual(getPublicPaymentInfo(db, workshopId), {
+    bankName: paymentInfo.bankName,
+    accountHolder: paymentInfo.accountHolder
+  });
+  assert.equal(Object.hasOwn(getPublicPaymentInfo(db, workshopId), 'accountNumber'), false);
+
+  const catalog = await request(app)
+    .get('/api/workshops/me/products')
+    .set('Authorization', `Bearer ${supplier.token}`)
+    .expect(200);
+  const productInput = {
+    categorySlug: catalog.body.categories[0].slug,
+    name: 'Hộp giấy mẫu xưởng',
+    material: 'Kraft',
+    dimensions: [150, 100, 50],
+    minOrderQty: 500,
+    description: 'Sản phẩm giới thiệu của xưởng.'
+  };
+  const created = await request(app)
+    .post('/api/workshops/me/products')
+    .set('Authorization', `Bearer ${supplier.token}`)
+    .send(productInput)
+    .expect(201);
+  assert.equal(created.body.product.supplierId, String(workshopId));
+  assert.match(created.body.product.productCode, new RegExp(`^SUP-${workshopId}-`));
+  assert.equal(created.body.product.isActive, true);
+  const publicProducts = listPublicSupplierProducts(db, workshopId);
+  assert.equal(publicProducts.length, 1);
+  assert.equal(publicProducts[0].productCode, created.body.product.productCode);
+
+  const otherSupplier = await login('xuong.dongnai@example.vn', '123456');
+  await request(app)
+    .put(`/api/workshops/me/products/${created.body.product.id}`)
+    .set('Authorization', `Bearer ${otherSupplier.token}`)
+    .send({ ...productInput, isActive: false })
+    .expect(404);
+  await request(app)
+    .put(`/api/workshops/me/products/${created.body.product.id}`)
+    .set('Authorization', `Bearer ${supplier.token}`)
+    .send({ ...productInput, isActive: false })
+    .expect(200);
+  assert.deepEqual(listPublicSupplierProducts(db, workshopId), []);
+
+  const customer = await login('brand.demo@epack.vn', 'Epack@2026');
+  await request(app)
+    .get('/api/workshops/me/payment')
+    .set('Authorization', `Bearer ${customer.token}`)
+    .expect(403);
+  const admin = await login('admin', '1');
+  const adminPaymentInfo = await request(app)
+    .get(`/api/workshops/${workshopId}/payment`)
+    .set('Authorization', `Bearer ${admin.token}`)
+    .expect(200);
+  assert.deepEqual(adminPaymentInfo.body, { workshopId: String(workshopId), ...paymentInfo });
 });
 
 test('registration requires acceptance of the current terms version', async () => {
@@ -552,7 +656,7 @@ test('voucher listing and validation use active database state and user limits',
   assert.match(underMinimum.body.message, /tối thiểu/i);
 });
 
-test('RFQ quote, 50% payment, voucher IPN, preflight and order lifecycle are transactional and owned', async () => {
+test('RFQ quote, VNPay demo deposit, voucher callback, preflight and order lifecycle are transactional and owned', async () => {
   const terms = await request(app).get('/api/content/terms-of-service').expect(200);
   const registered = await request(app)
     .post('/api/auth/register')
@@ -654,38 +758,68 @@ test('RFQ quote, 50% payment, voucher IPN, preflight and order lifecycle are tra
   const payment = await request(app)
     .post('/api/payments/create')
     .set('Authorization', `Bearer ${customerToken}`)
-    .send({ orderId: order.id, provider: 'MOMO', paymentType: 'deposit', amount: 1 })
+    .send({ orderId: order.id, provider: 'VNPAY', paymentType: 'deposit', amount: 1 })
     .expect(201);
   assert.equal(payment.body.amount, order.depositAmount);
   assert.equal(payment.body.isSandboxSimulated, true);
   assert.ok(payment.body.paymentUrl);
+  const pendingOrder = await request(app)
+    .get('/api/orders')
+    .set('Authorization', `Bearer ${customerToken}`)
+    .expect(200);
+  assert.deepEqual(pendingOrder.body.orders.find(item => item.id === order.id).pendingPayment, {
+    transactionRef: payment.body.transactionRef,
+    paymentType: 'deposit',
+    amount: order.depositAmount,
+    createdAt: db.prepare('SELECT created_at FROM payments WHERE transaction_ref = ?')
+      .get(payment.body.transactionRef).created_at,
+    status: 'pending'
+  });
+  const resumedPayment = await request(app)
+    .post('/api/payments/resume')
+    .set('Authorization', `Bearer ${customerToken}`)
+    .send({ transactionRef: payment.body.transactionRef })
+    .expect(200);
+  assert.equal(resumedPayment.body.transactionRef, payment.body.transactionRef);
+  assert.equal(resumedPayment.body.amount, payment.body.amount);
+  assert.equal(resumedPayment.body.isSandboxSimulated, true);
+  await request(app)
+    .patch(`/api/orders/${encodeURIComponent(order.id)}/cancel`)
+    .set('Authorization', `Bearer ${customerToken}`)
+    .send({})
+    .expect(409);
+  await request(app)
+    .post('/api/payments/resume')
+    .set('Authorization', `Bearer ${otherCustomer.token}`)
+    .send({ transactionRef: payment.body.transactionRef })
+    .expect(403);
   await request(app)
     .post('/api/payments/create')
     .set('Authorization', `Bearer ${customerToken}`)
-    .send({ orderId: order.id, provider: 'MOMO', paymentType: 'deposit' })
+    .send({ orderId: order.id, provider: 'VNPAY', paymentType: 'deposit' })
     .expect(409);
 
   const payload = {
-    accessKey: 'EPACK_SIMULATED',
-    amount: String(payment.body.amount),
-    extraData: '',
-    message: 'Successful.',
-    orderId: payment.body.transactionRef,
-    orderInfo: `Thanh toan don hang ${order.orderCode}`,
-    orderType: 'momo_wallet',
-    partnerCode: 'EPACK_SIMULATED',
-    payType: 'qr',
-    requestId: payment.body.transactionRef,
-    responseTime: String(Date.now()),
-    resultCode: 0,
-    transId: payment.body.transactionRef
+    vnp_Amount: String(payment.body.amount * 100),
+    vnp_BankCode: 'SIMULATED',
+    vnp_OrderInfo: `Thanh toan don hang ${order.orderCode}`,
+    vnp_ResponseCode: '00',
+    vnp_TmnCode: 'EPACK_SIMULATED',
+    vnp_TransactionNo: payment.body.transactionRef,
+    vnp_TransactionStatus: '00',
+    vnp_TxnRef: payment.body.transactionRef
   };
-  payload.signature = signCallback('MOMO', payload, TEST_SANDBOX_PAYMENT_SECRET);
+  payload.vnp_SecureHash = signCallback('VNPAY', payload, TEST_SANDBOX_PAYMENT_SECRET);
   await request(app).post('/api/payments/ipn').send(payload).expect(200);
   const duplicateIpn = await request(app).post('/api/payments/ipn').send(payload).expect(200);
   assert.equal(duplicateIpn.body.idempotent, true);
   assert.equal(duplicateIpn.body.order.paymentStatus, 'deposited');
   assert.equal(duplicateIpn.body.order.status, 'FILE_REVIEW');
+  await request(app)
+    .patch(`/api/orders/${encodeURIComponent(order.id)}/cancel`)
+    .set('Authorization', `Bearer ${customerToken}`)
+    .send({})
+    .expect(409);
   assert.equal(db.prepare('SELECT remaining_quantity FROM vouchers WHERE code = ?').get('WELCOME').remaining_quantity, 98);
   assert.equal(db.prepare('SELECT COUNT(*) AS count FROM voucher_usages WHERE order_id = ?').get(order.dbId).count, 1);
   assert.equal(db.prepare('SELECT COUNT(*) AS count FROM payments WHERE order_id = ? AND status = ?').get(order.dbId, 'success').count, 1);
@@ -757,6 +891,81 @@ test('catalog order uses server pricing and validates saved-design ownership', a
     .expect(403);
 });
 
+test('customer may cancel an unpaid order, but cannot cancel one with a pending payment', async () => {
+  const customer = await login('linh@example.vn', '123456');
+  const otherCustomer = await login('brand.demo@epack.vn', 'Epack@2026');
+  const variant = db.prepare(`
+    SELECT id, min_order_qty, dimensions_json, material FROM product_variants
+    WHERE is_active = 1 ORDER BY id LIMIT 1
+  `).get();
+  const order = await request(app)
+    .post('/api/orders/from-catalog')
+    .set('Authorization', `Bearer ${customer.token}`)
+    .send({
+      items: [{
+        variantId: variant.id,
+        quantity: Math.max(1000, variant.min_order_qty),
+        config: { dimensions: JSON.parse(variant.dimensions_json), material: variant.material }
+      }]
+    })
+    .expect(201);
+  const payment = await request(app)
+    .post('/api/payments/create')
+    .set('Authorization', `Bearer ${customer.token}`)
+    .send({ orderId: order.body.id, paymentType: 'full' })
+    .expect(201);
+
+  await request(app)
+    .patch(`/api/orders/${encodeURIComponent(order.body.id)}/cancel`)
+    .set('Authorization', `Bearer ${otherCustomer.token}`)
+    .send({})
+    .expect(403);
+  await request(app)
+    .patch(`/api/orders/${encodeURIComponent(order.body.id)}/cancel`)
+    .set('Authorization', `Bearer ${customer.token}`)
+    .send({})
+    .expect(409);
+  assert.equal(
+    db.prepare('SELECT status FROM payments WHERE transaction_ref = ?').get(payment.body.transactionRef).status,
+    'pending'
+  );
+
+  const failedCallback = {
+    vnp_Amount: String(payment.body.amount * 100),
+    vnp_BankCode: 'SIMULATED',
+    vnp_OrderInfo: `Thanh toan don hang ${order.body.orderCode}`,
+    vnp_ResponseCode: '24',
+    vnp_TmnCode: 'EPACK_SIMULATED',
+    vnp_TransactionNo: payment.body.transactionRef,
+    vnp_TransactionStatus: '24',
+    vnp_TxnRef: payment.body.transactionRef
+  };
+  failedCallback.vnp_SecureHash = signCallback('VNPAY', failedCallback, TEST_SANDBOX_PAYMENT_SECRET);
+  await request(app).post('/api/payments/verify').send(failedCallback).expect(200);
+
+  const cancelled = await request(app)
+    .patch(`/api/orders/${encodeURIComponent(order.body.id)}/cancel`)
+    .set('Authorization', `Bearer ${customer.token}`)
+    .send({})
+    .expect(200);
+  assert.equal(cancelled.body.status, 'Cancelled');
+  assert.equal(cancelled.body.paymentStatus, 'unpaid');
+  assert.equal(
+    db.prepare('SELECT status FROM payments WHERE transaction_ref = ?').get(payment.body.transactionRef).status,
+    'failed'
+  );
+  await request(app)
+    .post('/api/payments/create')
+    .set('Authorization', `Bearer ${customer.token}`)
+    .send({ orderId: order.body.id, paymentType: 'full' })
+    .expect(409);
+  await request(app)
+    .patch(`/api/orders/${encodeURIComponent(order.body.id)}/cancel`)
+    .set('Authorization', `Bearer ${customer.token}`)
+    .send({})
+    .expect(409);
+});
+
 test('VNPay sandbox callbacks verify HMAC-SHA512, amount and idempotent settlement', async () => {
   const customer = await login('linh@example.vn', '123456');
   const variant = db.prepare(`
@@ -814,6 +1023,13 @@ test('VNPay sandbox callbacks verify HMAC-SHA512, amount and idempotent settleme
 });
 
 test('configured VNPay checkout URL includes a valid expiry and signed safe order info', async () => {
+  assert.equal(vnpayCanonical({
+    vnp_OrderInfo: 'Test Order',
+    vnp_Amount: '1000000',
+    vnp_Command: 'pay',
+    vnp_SecureHash: 'excluded'
+  }), 'vnp_Amount=1000000&vnp_Command=pay&vnp_OrderInfo=Test+Order');
+
   const configuredApp = createApp({
     db,
     uploadsDirectory,
@@ -821,7 +1037,8 @@ test('configured VNPay checkout URL includes a valid expiry and signed safe orde
     jwtSecret: TEST_JWT_SECRET,
     paymentConfig: {
       VNPAY_TMN_CODE: 'TEST1234',
-      VNPAY_HASH_SECRET: 'test-vnpay-hash-secret'
+      VNPAY_HASH_SECRET: 'test-vnpay-hash-secret',
+      VNPAY_RETURN_URL: 'http://127.0.0.1:5500/buyer-dashboard.html#buyer-orders'
     },
     sandboxPaymentSecret: TEST_SANDBOX_PAYMENT_SECRET
   });
@@ -844,26 +1061,53 @@ test('configured VNPay checkout URL includes a valid expiry and signed safe orde
       }]
     })
     .expect(201);
+  await request(configuredApp)
+    .post('/api/payments/create')
+    .set('Authorization', `Bearer ${customer.body.token}`)
+    .send({ orderId: order.body.id, provider: 'MOMO', paymentType: 'full' })
+    .expect(400);
   const payment = await request(configuredApp)
     .post('/api/payments/create')
     .set('Authorization', `Bearer ${customer.body.token}`)
     .send({ orderId: order.body.id, provider: 'VNPAY', paymentType: 'full' })
     .expect(201);
   assert.equal(payment.body.isSandboxSimulated, false);
+  const resumed = await request(configuredApp)
+    .post('/api/payments/resume')
+    .set('Authorization', `Bearer ${customer.body.token}`)
+    .send({ transactionRef: payment.body.transactionRef })
+    .expect(200);
+  assert.equal(resumed.body.isSandboxSimulated, false);
+  assert.equal(resumed.body.amount, payment.body.amount);
+  assert.equal(resumed.body.transactionRef, payment.body.transactionRef);
 
   const url = new URL(payment.body.paymentUrl);
-  assert.equal(url.hostname, 'sandbox.vnpayment.vn');
+  assert.equal(url.hostname, 'sandbox.vnpaytest.vn');
+  assert.equal(url.pathname, '/paymentv2/vpcpay.html');
+  assert.equal(url.searchParams.get('vnp_Version'), '2.1.0');
+  assert.equal(url.searchParams.get('vnp_Command'), 'pay');
+  assert.equal(url.searchParams.get('vnp_CurrCode'), 'VND');
+  assert.match(url.searchParams.get('vnp_Amount'), /^\d{1,12}$/);
+  assert.match(url.searchParams.get('vnp_TmnCode'), /^[A-Za-z0-9]{8}$/);
   assert.match(url.searchParams.get('vnp_CreateDate'), /^\d{14}$/);
   assert.match(url.searchParams.get('vnp_ExpireDate'), /^\d{14}$/);
   assert.ok(url.searchParams.get('vnp_ExpireDate') > url.searchParams.get('vnp_CreateDate'));
   assert.match(url.searchParams.get('vnp_OrderInfo'), /^[A-Za-z0-9 ]+$/);
+  assert.match(url.searchParams.get('vnp_TxnRef'), /^[A-Za-z0-9]+$/);
+  assert.equal(url.searchParams.get('vnp_ReturnUrl'), 'http://127.0.0.1:5500/buyer-dashboard.html');
+  assert.equal(url.searchParams.get('vnp_Amount'), String(order.body.totalAmount * 100));
   const parameters = Object.fromEntries(url.searchParams.entries());
   const signature = parameters.vnp_SecureHash;
   assert.equal(
     signature,
-    signCallback('VNPAY', parameters, 'test-vnpay-hash-secret')
+    crypto.createHmac('sha512', 'test-vnpay-hash-secret')
+      .update(vnpayCanonical(parameters))
+      .digest('hex')
   );
   assert.equal(url.searchParams.get('vnp_SecureHash'), signature);
+  const resumedUrl = new URL(resumed.body.paymentUrl);
+  assert.equal(resumedUrl.searchParams.get('vnp_TxnRef'), url.searchParams.get('vnp_TxnRef'));
+  assert.equal(resumedUrl.searchParams.get('vnp_Amount'), url.searchParams.get('vnp_Amount'));
 
   const callback = {
     vnp_Amount: url.searchParams.get('vnp_Amount'),

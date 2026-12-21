@@ -1,6 +1,6 @@
 const express = require('express');
 const {
-  createCatalogOrder, listOrders, updatePreflight, updateOrderStatus
+  createCatalogOrder, listOrders, cancelOrder, updatePreflight, updateOrderStatus
 } = require('../services/orderService');
 const { httpError } = require('../services/rfqService');
 
@@ -13,6 +13,9 @@ function createOrderRouter({ db, authMiddleware }) {
   });
   router.get('/', (request, response, next) => {
     try { response.json(listOrders(db, request.auth)); } catch (error) { next(error); }
+  });
+  router.patch('/:id/cancel', authMiddleware.requireRole('Customer'), (request, response, next) => {
+    try { response.json(cancelOrder(db, request.auth, request.params.id)); } catch (error) { next(error); }
   });
   router.patch('/:id/preflight', (request, response, next) => {
     try {

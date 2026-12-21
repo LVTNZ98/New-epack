@@ -40,9 +40,31 @@ function getRfqRow(db, identifier) {
   `).get(String(identifier), String(identifier));
 }
 
-function mapQuote(row) {
+function mapQuote(db, row) {
   let supportedCategories = [];
   try { supportedCategories = JSON.parse(row.supported_categories_json || '[]'); } catch { supportedCategories = []; }
+  const paymentInfo = row.bank_name && row.bank_account_holder
+    ? { bankName: row.bank_name, accountHolder: row.bank_account_holder }
+    : null;
+  const products = db.prepare(`
+    SELECT p.id, p.workshop_id, p.product_code, p.name, p.material, p.dimensions_json,
+      p.min_order_qty, p.description, c.name AS category_name, c.slug AS category_slug
+    FROM workshop_products p
+    JOIN categories c ON c.id = p.category_id
+    WHERE p.workshop_id = ? AND p.is_active = 1
+    ORDER BY p.id DESC
+  `).all(row.workshop_id).map(product => ({
+    id: product.id,
+    supplierId: String(product.workshop_id),
+    productCode: product.product_code,
+    name: product.name,
+    material: product.material || '',
+    dimensions: JSON.parse(product.dimensions_json || '[]'),
+    minOrderQty: product.min_order_qty,
+    description: product.description || '',
+    categoryName: product.category_name,
+    categorySlug: product.category_slug
+  }));
   return {
     id: String(row.id),
     supplierId: String(row.workshop_id),
@@ -65,7 +87,9 @@ function mapQuote(row) {
       machines: row.machine_specs || '',
       shortDescription: row.short_description || '',
       portfolioFileUrl: row.portfolio_file_url || '',
-      portfolioUpdatedAt: row.portfolio_updated_at || ''
+      portfolioUpdatedAt: row.portfolio_updated_at || '',
+      paymentInfo,
+      products
     }
   };
 }
@@ -77,7 +101,7 @@ function mapRfq(db, row, { includeQuotes = false } = {}) {
   const quotes = includeQuotes ? db.prepare(`
     SELECT q.*, w.workshop_name, w.supported_categories_json, w.monthly_capacity,
       w.machine_specs, w.is_verified, w.short_description, w.portfolio_file_url,
-      w.portfolio_updated_at, v.min_order_qty,
+      w.portfolio_updated_at, w.bank_name, w.bank_account_holder, v.min_order_qty,
       COALESCE((SELECT SUM(oi.quantity) FROM order_items oi JOIN orders o ON o.id = oi.order_id
         WHERE o.workshop_id = w.id AND o.status IN ('confirmed','in_production','shipping')), 0) AS monthly_used
     FROM rfq_quotes q
@@ -85,7 +109,7 @@ function mapRfq(db, row, { includeQuotes = false } = {}) {
     LEFT JOIN product_variants v ON v.id = ?
     WHERE q.rfq_id = ?
     ORDER BY q.unit_price, q.lead_time_days, q.id
-  `).all(row.variant_id, row.id).map(mapQuote) : [];
+  `).all(row.variant_id, row.id).map(quote => mapQuote(db, quote)) : [];
   const status = {
     open: 'Pending',
     quoted: 'Quoted',

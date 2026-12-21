@@ -276,7 +276,30 @@ function listOrders(db, user) {
   } else {
     rows = db.prepare('SELECT id FROM orders ORDER BY created_at DESC, id DESC').all();
   }
-  const orders = rows.map(row => loadOrder(db, row.id));
+  const pendingPayment = user.role === 'Customer'
+    ? db.prepare(`
+      SELECT transaction_ref, payment_type, amount, created_at
+      FROM payments
+      WHERE order_id = ? AND status = 'pending'
+      ORDER BY id DESC LIMIT 1
+    `)
+    : null;
+  const orders = rows.map(row => {
+    const order = loadOrder(db, row.id);
+    if (pendingPayment) {
+      const payment = pendingPayment.get(row.id);
+      order.pendingPayment = payment
+        ? {
+          transactionRef: payment.transaction_ref,
+          paymentType: payment.payment_type,
+          amount: Number(payment.amount),
+          createdAt: payment.created_at,
+          status: 'pending'
+        }
+        : null;
+    }
+    return order;
+  });
   const summary = user.role === 'Admin' ? db.prepare(`
     SELECT COUNT(*) AS orderCount, COALESCE(SUM(total_amount), 0) AS totalRevenue,
       SUM(CASE WHEN status = 'confirmed' THEN 1 ELSE 0 END) AS fileReviewCount,
@@ -284,6 +307,31 @@ function listOrders(db, user) {
     FROM orders
   `).get() : undefined;
   return { orders, ...(summary ? { summary } : {}) };
+}
+
+function cancelOrder(db, user, identifier) {
+  if (user.role !== 'Customer') throw httpError('Chỉ khách hàng mới có thể hủy đơn hàng.', 403);
+  const owned = getOwnedOrder(db, user, identifier);
+  const cancel = db.transaction(() => {
+    const order = db.prepare('SELECT status, payment_status FROM orders WHERE id = ?').get(owned.id);
+    if (!order) throw httpError('Không tìm thấy đơn hàng.', 404);
+    if (order.status !== 'pending' || order.payment_status !== 'unpaid') {
+      throw httpError('Chỉ có thể hủy đơn hàng chưa thanh toán và chưa xử lý.', 409);
+    }
+    if (db.prepare("SELECT 1 FROM payments WHERE order_id = ? AND status = 'success'").get(owned.id)) {
+      throw httpError('Đơn hàng đã có thanh toán thành công nên không thể hủy trực tiếp.', 409);
+    }
+    if (db.prepare("SELECT 1 FROM payments WHERE order_id = ? AND status = 'pending'").get(owned.id)) {
+      throw httpError('Đơn hàng đang có giao dịch thanh toán cần xử lý. Hãy hủy giao dịch tại VNPay trước khi hủy đơn.', 409);
+    }
+    const changed = db.prepare(`
+      UPDATE orders SET status = 'cancelled', updated_at = CURRENT_TIMESTAMP
+      WHERE id = ? AND status = 'pending' AND payment_status = 'unpaid'
+    `).run(owned.id);
+    if (changed.changes !== 1) throw httpError('Trạng thái đơn hàng vừa thay đổi; vui lòng tải lại.', 409);
+    return loadOrder(db, owned.id);
+  });
+  return cancel.immediate();
 }
 
 function getOwnedOrder(db, user, identifier) {
@@ -340,6 +388,7 @@ module.exports = {
   createCatalogOrder,
   acceptQuote,
   listOrders,
+  cancelOrder,
   getOwnedOrder,
   updatePreflight,
   updateOrderStatus,

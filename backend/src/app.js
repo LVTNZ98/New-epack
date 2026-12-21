@@ -14,6 +14,7 @@ const { createVoucherRouter } = require('./routes/vouchers');
 const { createRfqRouter } = require('./routes/rfqs');
 const { createOrderRouter } = require('./routes/orders');
 const { createPaymentRouter } = require('./routes/payments');
+const { createWorkshopRouter } = require('./routes/workshops');
 const { createAuthService } = require('./services/authService');
 const { createAuthMiddleware } = require('./middleware/auth');
 const { createPaymentService } = require('./services/paymentService');
@@ -35,7 +36,6 @@ function createApp({
   jwtSecret = process.env.JWT_SECRET,
   generateReply,
   paymentConfig = process.env,
-  paymentFetch = global.fetch,
   sandboxPaymentSecret,
   allowedOrigins = process.env.CORS_ORIGINS
 } = {}) {
@@ -50,7 +50,6 @@ function createApp({
   const paymentService = createPaymentService({
     db,
     config: paymentConfig,
-    fetchImpl: paymentFetch,
     sandboxSecret: sandboxPaymentSecret
   });
 
@@ -95,6 +94,7 @@ function createApp({
   app.use('/api/vouchers', createVoucherRouter({ db, authMiddleware }));
   app.use('/api/rfqs', createRfqRouter({ db, authMiddleware }));
   app.use('/api/orders', createOrderRouter({ db, authMiddleware }));
+  app.use('/api/workshops', createWorkshopRouter({ db, authMiddleware }));
   app.use('/api/payments', createPaymentRouter({ authMiddleware, paymentService }));
   app.use('/api/uploads', createUploadRouter({
     uploadDirectory: uploadsDirectory,

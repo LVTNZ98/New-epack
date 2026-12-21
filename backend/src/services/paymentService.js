@@ -2,12 +2,6 @@ const crypto = require('node:crypto');
 const { validateVoucher } = require('./voucherService');
 const { loadOrder, getOwnedOrder, httpError } = require('./orderService');
 
-const MOMO_FIELDS = [
-  'accessKey', 'amount', 'extraData', 'message', 'orderId', 'orderInfo',
-  'orderType', 'partnerCode', 'payType', 'requestId', 'responseTime',
-  'resultCode', 'transId'
-];
-
 function hmac(algorithm, secret, value) {
   return crypto.createHmac(algorithm, secret).update(value).digest('hex');
 }
@@ -19,16 +13,13 @@ function safeCompareHex(expected, actual) {
   return crypto.timingSafeEqual(Buffer.from(expected, 'hex'), Buffer.from(actual, 'hex'));
 }
 
-function momoCanonical(payload) {
-  return MOMO_FIELDS.map(key => `${key}=${payload[key] ?? ''}`).join('&');
-}
-
 function vnpayCanonical(payload) {
-  return Object.keys(payload)
+  const parameters = new URLSearchParams();
+  Object.keys(payload)
     .filter(key => key.startsWith('vnp_') && !['vnp_SecureHash', 'vnp_SecureHashType'].includes(key))
     .sort()
-    .map(key => `${encodeURIComponent(key)}=${encodeURIComponent(String(payload[key])).replace(/%20/g, '+')}`)
-    .join('&');
+    .forEach(key => parameters.append(key, String(payload[key])));
+  return parameters.toString();
 }
 
 function formatVnpayDate(date) {
@@ -39,30 +30,34 @@ function formatVnpayDate(date) {
 }
 
 function signCallback(provider, payload, secret) {
-  return hmac(provider === 'MOMO' ? 'sha256' : 'sha512', secret,
-    provider === 'MOMO' ? momoCanonical(payload) : vnpayCanonical(payload));
-}
-
-function validMomoConfig(config) {
-  return Boolean(config.MOMO_PARTNER_CODE && config.MOMO_ACCESS_KEY && config.MOMO_SECRET_KEY);
+  if (provider !== 'VNPAY') throw new Error('Unsupported payment provider.');
+  return hmac('sha512', secret, vnpayCanonical(payload));
 }
 
 function validVnpayConfig(config) {
-  return Boolean(config.VNPAY_TMN_CODE && config.VNPAY_HASH_SECRET);
+  return Boolean(String(config.VNPAY_TMN_CODE || '').trim()
+    && String(config.VNPAY_HASH_SECRET || '').trim());
 }
 
-function hasPartialCredentials(config, provider) {
-  const keys = provider === 'MOMO'
-    ? ['MOMO_PARTNER_CODE', 'MOMO_ACCESS_KEY', 'MOMO_SECRET_KEY']
-    : ['VNPAY_TMN_CODE', 'VNPAY_HASH_SECRET'];
-  return keys.some(key => config[key]) && !(provider === 'MOMO' ? validMomoConfig(config) : validVnpayConfig(config));
+function getVnpayEndpoint(config) {
+  let endpoint;
+  try {
+    endpoint = new URL(config.VNPAY_URL || 'https://sandbox.vnpaytest.vn/paymentv2/vpcpay.html');
+  } catch {
+    throw httpError('VNPAY_URL không hợp lệ.', 503);
+  }
+  if (endpoint.protocol !== 'https:' || !['sandbox.vnpaytest.vn', 'sandbox.vnpayment.vn'].includes(endpoint.hostname.toLowerCase())
+    || endpoint.pathname !== '/paymentv2/vpcpay.html') {
+    throw httpError('VNPAY_URL phải trỏ tới endpoint thanh toán sandbox VNPay hợp lệ.', 503);
+  }
+  return endpoint;
 }
 
-function createPaymentService({ db, config = process.env, fetchImpl = global.fetch, sandboxSecret }) {
+function createPaymentService({ db, config = process.env, sandboxSecret }) {
   const simulatorSecret = sandboxSecret || crypto.randomBytes(32).toString('hex');
 
-  function isSimulated(provider) {
-    return provider === 'MOMO' ? !validMomoConfig(config) : !validVnpayConfig(config);
+  function isSimulated() {
+    return !validVnpayConfig(config);
   }
 
   function getPaymentByReference(reference) {
@@ -71,13 +66,17 @@ function createPaymentService({ db, config = process.env, fetchImpl = global.fet
   }
 
   function createPendingPayment(user, input = {}) {
-    const provider = String(input.provider || '').toUpperCase();
+    const provider = String(input.provider || 'VNPAY').toUpperCase();
     const paymentType = String(input.paymentType || '').toLowerCase();
-    if (!['MOMO', 'VNPAY'].includes(provider)) throw httpError('Cổng thanh toán không được hỗ trợ.');
+    if (provider !== 'VNPAY') throw httpError('Hiện chỉ hỗ trợ thanh toán VNPay sandbox.');
     if (!['deposit', 'full'].includes(paymentType)) throw httpError('paymentType phải là deposit hoặc full.');
-    if (hasPartialCredentials(config, provider)) {
-      throw httpError(`Cấu hình ${provider} chưa đầy đủ; hãy hoàn tất các biến bí mật hoặc để trống cả bộ key ở sandbox.`, 503);
+    if ((config.VNPAY_TMN_CODE || config.VNPAY_HASH_SECRET) && !validVnpayConfig(config)) {
+      throw httpError('Cấu hình VNPay chưa đầy đủ; cần cả VNPAY_TMN_CODE và VNPAY_HASH_SECRET.', 503);
     }
+    if (validVnpayConfig(config) && !/^[A-Za-z0-9]{8}$/.test(String(config.VNPAY_TMN_CODE))) {
+      throw httpError('VNPAY_TMN_CODE phải gồm đúng 8 ký tự chữ hoặc số.', 503);
+    }
+    if (validVnpayConfig(config)) getVnpayEndpoint(config);
 
     const owned = getOwnedOrder(db, user, input.orderId);
     if (user.role !== 'Customer' || owned.user_id !== user.id) {
@@ -102,21 +101,26 @@ function createPaymentService({ db, config = process.env, fetchImpl = global.fet
       : order.payment_status === 'deposit_paid'
         ? total - Number(order.deposit_amount)
         : total;
-    if (!Number.isSafeInteger(amount) || amount <= 0 || amount > total) {
+    if (!Number.isSafeInteger(amount) || amount <= 0 || amount > total || amount > 9_999_999_999) {
       throw httpError('Số tiền thanh toán không hợp lệ.');
     }
     const transactionRef = `EP${Date.now()}${crypto.randomBytes(8).toString('hex').toUpperCase()}`;
     const paymentCode = `PAY-${crypto.randomBytes(8).toString('hex').toUpperCase()}`;
     const insertPayment = db.transaction(() => {
+      const currentOrder = db.prepare('SELECT status, payment_status FROM orders WHERE id = ?').get(order.id);
+      if (!currentOrder || ['paid', 'refunded'].includes(currentOrder.payment_status)
+        || ['cancelled', 'completed'].includes(currentOrder.status)) {
+        throw httpError('Đơn hàng không còn cho phép thanh toán.', 409);
+      }
       if (db.prepare("SELECT 1 FROM payments WHERE order_id = ? AND status = 'pending'").get(order.id)) {
         throw httpError('Đơn hàng đang có một giao dịch thanh toán cần xử lý.', 409);
       }
       const result = db.prepare(`
         INSERT INTO payments (order_id, payment_code, method, payment_type, amount, status, transaction_ref, vnpay_txn_ref)
-        VALUES (?, ?, ?, ?, ?, 'pending', ?, ?)
+        VALUES (?, ?, 'vnpay', ?, ?, 'pending', ?, ?)
       `).run(
-        order.id, paymentCode, provider.toLowerCase(), paymentType === 'deposit' ? 'deposit' : 'full',
-        amount, transactionRef, provider === 'VNPAY' ? transactionRef : null
+        order.id, paymentCode, paymentType === 'deposit' ? 'deposit' : 'full',
+        amount, transactionRef, transactionRef
       );
       return Number(result.lastInsertRowid);
     });
@@ -134,43 +138,25 @@ function createPaymentService({ db, config = process.env, fetchImpl = global.fet
     };
   }
 
-  function createMoMoPayload(payment) {
-    const partnerCode = config.MOMO_PARTNER_CODE;
-    const payload = {
-      partnerCode,
-      requestId: payment.transactionRef,
-      orderId: payment.transactionRef,
-      amount: String(payment.amount),
-      orderInfo: `Thanh toan don hang ${payment.orderId}`,
-      redirectUrl: config.PAYMENT_RETURN_URL || 'http://localhost:5500/buyer-dashboard.html#buyer-orders',
-      ipnUrl: config.PAYMENT_IPN_URL || `http://localhost:${config.PORT || 5000}/api/payments/ipn`,
-      extraData: '',
-      requestType: 'payWithMethod',
-      autoCapture: true,
-      lang: 'vi'
-    };
-    const signatureSource = [
-      `accessKey=${config.MOMO_ACCESS_KEY}`,
-      `amount=${payload.amount}`,
-      `extraData=${payload.extraData}`,
-      `ipnUrl=${payload.ipnUrl}`,
-      `orderId=${payload.orderId}`,
-      `orderInfo=${payload.orderInfo}`,
-      ` partnerCode=${payload.partnerCode}`.trim(),
-      `redirectUrl=${payload.redirectUrl}`,
-      `requestId=${payload.requestId}`,
-      `requestType=${payload.requestType}`
-    ].join('&');
-    payload.signature = hmac('sha256', config.MOMO_SECRET_KEY, signatureSource);
-    return payload;
-  }
-
   function createVnpayUrl(payment, ipAddress = '127.0.0.1') {
     const now = new Date();
     const createParts = formatVnpayDate(now);
     const expireParts = formatVnpayDate(new Date(now.getTime() + 15 * 60 * 1000));
     const createDate = `${createParts.year}${createParts.month}${createParts.day}${createParts.hour}${createParts.minute}${createParts.second}`;
     const expireDate = `${expireParts.year}${expireParts.month}${expireParts.day}${expireParts.hour}${expireParts.minute}${expireParts.second}`;
+    let returnUrl;
+    try {
+      returnUrl = new URL(
+        config.VNPAY_RETURN_URL || config.PAYMENT_RETURN_URL || 'http://127.0.0.1:5500/buyer-dashboard.html'
+      );
+    } catch {
+      throw httpError('VNPAY_RETURN_URL không hợp lệ.', 503);
+    }
+    const isLocalHttp = returnUrl.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(returnUrl.hostname);
+    if (returnUrl.protocol !== 'https:' && !isLocalHttp) {
+      throw httpError('VNPAY_RETURN_URL phải dùng HTTPS, trừ khi chạy local.', 503);
+    }
+    returnUrl.hash = '';
     const parameters = {
       vnp_Amount: String(payment.amount * 100),
       vnp_Command: 'pay',
@@ -181,13 +167,13 @@ function createPaymentService({ db, config = process.env, fetchImpl = global.fet
       vnp_Locale: 'vn',
       vnp_OrderInfo: `Thanh toan don hang ${String(payment.orderId).replace(/[^A-Za-z0-9 ]/g, '')}`,
       vnp_OrderType: 'other',
-      vnp_ReturnUrl: config.PAYMENT_RETURN_URL || 'http://localhost:5500/buyer-dashboard.html#buyer-orders',
+      vnp_ReturnUrl: returnUrl.toString(),
       vnp_TmnCode: config.VNPAY_TMN_CODE,
       vnp_TxnRef: payment.transactionRef,
       vnp_Version: '2.1.0'
     };
     const signature = hmac('sha512', config.VNPAY_HASH_SECRET, vnpayCanonical(parameters));
-    const url = new URL(config.VNPAY_URL || 'https://sandbox.vnpayment.vn/paymentv2/vpcpay.html');
+    const url = getVnpayEndpoint(config);
     for (const [key, value] of Object.entries(parameters)) url.searchParams.set(key, value);
     url.searchParams.set('vnp_SecureHash', signature);
     return url.toString();
@@ -205,30 +191,7 @@ function createPaymentService({ db, config = process.env, fetchImpl = global.fet
       };
     }
     try {
-      let paymentUrl;
-      if (payment.provider === 'VNPAY') {
-        paymentUrl = createVnpayUrl(payment, ipAddress);
-      } else {
-        const payload = createMoMoPayload(payment);
-        const controller = new AbortController();
-        const timeout = setTimeout(() => controller.abort(), 12000);
-        let response;
-        try {
-          response = await fetchImpl(config.MOMO_ENDPOINT || 'https://test-payment.momo.vn/v2/gateway/api/create', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(payload),
-            signal: controller.signal
-          });
-        } finally {
-          clearTimeout(timeout);
-        }
-        const result = await response.json().catch(() => ({}));
-        if (!response.ok || result.resultCode !== 0 || typeof result.payUrl !== 'string') {
-          throw httpError('MoMo không thể khởi tạo giao dịch thanh toán.', 502);
-        }
-        paymentUrl = result.payUrl;
-      }
+      const paymentUrl = createVnpayUrl(payment, ipAddress);
       return {
         paymentUrl,
         transactionRef: payment.transactionRef,
@@ -242,13 +205,58 @@ function createPaymentService({ db, config = process.env, fetchImpl = global.fet
     }
   }
 
-  function verifySignature(provider, payload) {
-    if (provider === 'MOMO') {
-      if (!validMomoConfig(config)) {
-        return safeCompareHex(signCallback(provider, payload, simulatorSecret), payload.signature);
-      }
-      return safeCompareHex(signCallback(provider, payload, config.MOMO_SECRET_KEY), payload.signature);
+  function resumePendingGatewayRequest(user, input = {}, ipAddress) {
+    const reference = String(input.transactionRef || '').trim();
+    if (!reference) throw httpError('transactionRef không hợp lệ.');
+    const payment = db.prepare(`
+      SELECT p.*, o.order_code, o.user_id, o.payment_status AS order_payment_status,
+        o.status AS order_status
+      FROM payments p
+      JOIN orders o ON o.id = p.order_id
+      WHERE p.transaction_ref = ?
+    `).get(reference);
+    if (!payment) throw httpError('Không tìm thấy giao dịch cần tiếp tục.', 404);
+    if (user.role !== 'Customer' || payment.user_id !== user.id) {
+      throw httpError('Bạn không có quyền tiếp tục giao dịch này.', 403);
     }
+    if (payment.method.toUpperCase() !== 'VNPAY') {
+      throw httpError('Giao dịch này không thuộc VNPay.', 409);
+    }
+    if (payment.status !== 'pending') {
+      throw httpError('Giao dịch này không còn ở trạng thái chờ thanh toán.', 409);
+    }
+    if (['paid', 'refunded'].includes(payment.order_payment_status)
+      || ['cancelled', 'completed'].includes(payment.order_status)) {
+      throw httpError('Đơn hàng không còn cho phép thanh toán.', 409);
+    }
+    const pending = {
+      orderId: payment.order_code,
+      transactionRef: payment.transaction_ref,
+      amount: Number(payment.amount),
+      provider: 'VNPAY',
+      paymentType: payment.payment_type,
+      simulated: isSimulated()
+    };
+    if (pending.simulated) {
+      return {
+        paymentUrl: `http://localhost:${config.PORT || 5000}/api/payments/sandbox?transactionRef=${encodeURIComponent(pending.transactionRef)}`,
+        transactionRef: pending.transactionRef,
+        amount: pending.amount,
+        provider: pending.provider,
+        isSandboxSimulated: true
+      };
+    }
+    return {
+      paymentUrl: createVnpayUrl(pending, ipAddress),
+      transactionRef: pending.transactionRef,
+      amount: pending.amount,
+      provider: pending.provider,
+      isSandboxSimulated: false
+    };
+  }
+
+  function verifySignature(provider, payload) {
+    if (provider !== 'VNPAY') return false;
     if (!validVnpayConfig(config)) {
       return safeCompareHex(signCallback(provider, payload, simulatorSecret), payload.vnp_SecureHash);
     }
@@ -285,13 +293,21 @@ function createPaymentService({ db, config = process.env, fetchImpl = global.fet
   }
 
   function processCallback(provider, payload = {}) {
-    const reference = provider === 'VNPAY'
-      ? String(payload.vnp_TxnRef || payload.transactionRef || '')
-      : String(payload.orderId || payload.transactionRef || '');
+    if (provider !== 'VNPAY') throw httpError('Cổng thanh toán không được hỗ trợ.');
+    const reference = String(payload.vnp_TxnRef || payload.transactionRef || '');
     if (!reference) throw httpError('Callback không có transactionRef.');
     if (!verifySignature(provider, payload)) throw httpError('Chữ ký callback không hợp lệ.', 401);
+    if (validVnpayConfig(config) && String(payload.vnp_TmnCode || '') !== String(config.VNPAY_TMN_CODE)) {
+      throw httpError('Mã merchant trong callback không khớp cấu hình VNPay.', 401);
+    }
     const payment = getPaymentByReference(reference);
     if (!payment || payment.method.toUpperCase() !== provider) throw httpError('Không tìm thấy giao dịch tương ứng.', 404);
+    const rawAmount = payload.vnp_Amount === undefined
+      ? Number.NaN
+      : Number(payload.vnp_Amount) / 100;
+    if (!Number.isSafeInteger(rawAmount) || rawAmount !== Number(payment.amount)) {
+      throw httpError('Số tiền callback không khớp giao dịch.', 409);
+    }
     if (payment.status === 'success') {
       return {
         isValid: true,
@@ -310,16 +326,8 @@ function createPaymentService({ db, config = process.env, fetchImpl = global.fet
         order: loadOrder(db, payment.order_id)
       };
     }
-    const rawAmount = provider === 'VNPAY' && payload.vnp_Amount !== undefined
-      ? Number(payload.vnp_Amount) / 100
-      : Number(payload.amount);
-    if (!Number.isSafeInteger(rawAmount) || rawAmount !== Number(payment.amount)) {
-      throw httpError('Số tiền callback không khớp giao dịch.', 409);
-    }
-    const isSuccess = provider === 'VNPAY'
-      ? String(payload.vnp_ResponseCode || '') === '00'
-        && (payload.vnp_TransactionStatus === undefined || String(payload.vnp_TransactionStatus) === '00')
-      : Number(payload.resultCode) === 0;
+    const isSuccess = String(payload.vnp_ResponseCode || '') === '00'
+      && String(payload.vnp_TransactionStatus || '') === '00';
     const settlePayment = db.transaction(() => {
       const current = db.prepare('SELECT * FROM payments WHERE id = ?').get(payment.id);
       if (current.status === 'success') return true;
@@ -329,6 +337,10 @@ function createPaymentService({ db, config = process.env, fetchImpl = global.fet
         return false;
       }
       const order = db.prepare('SELECT * FROM orders WHERE id = ?').get(payment.order_id);
+      if (order.status === 'cancelled') {
+        db.prepare("UPDATE payments SET status = 'failed' WHERE id = ? AND status = 'pending'").run(payment.id);
+        return false;
+      }
       consumeVoucher(order, payment);
       const paymentChanged = db.prepare(`
         UPDATE payments SET status = 'success', paid_at = CURRENT_TIMESTAMP
@@ -358,24 +370,6 @@ function createPaymentService({ db, config = process.env, fetchImpl = global.fet
 
   function createSandboxCallback(payment, success) {
     const amount = String(payment.amount);
-    if (payment.method === 'momo') {
-      const payload = {
-        accessKey: 'EPACK_SIMULATED',
-        amount,
-        extraData: '',
-        message: success ? 'Successful.' : 'Failed.',
-        orderId: payment.transaction_ref,
-        orderInfo: `Thanh toan don hang ${payment.order_code}`,
-        orderType: 'momo_wallet',
-        partnerCode: 'EPACK_SIMULATED',
-        payType: 'qr',
-        requestId: payment.transaction_ref,
-        responseTime: String(Date.now()),
-        resultCode: success ? 0 : 1006,
-        transId: payment.transaction_ref
-      };
-      return { ...payload, signature: signCallback('MOMO', payload, simulatorSecret) };
-    }
     const payload = {
       vnp_Amount: String(Number(amount) * 100),
       vnp_BankCode: 'SIMULATED',
@@ -394,7 +388,9 @@ function createPaymentService({ db, config = process.env, fetchImpl = global.fet
     const success = input.success === true;
     const payment = getPaymentByReference(reference);
     if (!payment) throw httpError('Không tìm thấy giao dịch sandbox.', 404);
-    if (!isSimulated(payment.method.toUpperCase())) throw httpError('Giao dịch này thuộc cổng thanh toán đã cấu hình, không thể giả lập.', 403);
+    if (payment.method !== 'vnpay' || !isSimulated()) {
+      throw httpError('Chỉ giao dịch VNPay demo mới có thể xác nhận mô phỏng.', 403);
+    }
     const order = db.prepare('SELECT * FROM orders WHERE id = ?').get(payment.order_id);
     if (user.role !== 'Customer' || order.user_id !== user.id) throw httpError('Bạn không có quyền xác nhận giao dịch này.', 403);
     return processCallback(payment.method.toUpperCase(), createSandboxCallback({
@@ -403,12 +399,18 @@ function createPaymentService({ db, config = process.env, fetchImpl = global.fet
     }, success));
   }
 
-  return { createGatewayRequest, processCallback, confirmSandbox, verifySignature, isSimulated };
+  return {
+    createGatewayRequest,
+    resumePendingGatewayRequest,
+    processCallback,
+    confirmSandbox,
+    verifySignature,
+    isSimulated
+  };
 }
 
 module.exports = {
   createPaymentService,
-  momoCanonical,
   vnpayCanonical,
   signCallback,
   safeCompareHex

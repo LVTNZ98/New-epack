@@ -36,23 +36,29 @@ function createPaymentRouter({ authMiddleware, paymentService }) {
     } catch (error) { next(error); }
   });
 
+  router.post('/resume', authMiddleware.authenticate, authMiddleware.requireRole('Customer'), (request, response, next) => {
+    try {
+      response.json(paymentService.resumePendingGatewayRequest(request.auth, request.body, request.ip));
+    } catch (error) { next(error); }
+  });
+
   router.post('/ipn', (request, response, next) => {
     try {
-      const provider = request.body?.vnp_SecureHash || request.body?.vnp_TxnRef ? 'VNPAY' : 'MOMO';
-      response.json(paymentService.processCallback(provider, request.body));
+      response.json(paymentService.processCallback('VNPAY', request.body));
     } catch (error) { next(error); }
   });
 
   router.post('/verify', (request, response, next) => {
     try {
-      const provider = request.body?.vnp_SecureHash || request.body?.vnp_TxnRef ? 'VNPAY' : 'MOMO';
-      response.json(paymentService.processCallback(provider, request.body));
+      response.json(paymentService.processCallback('VNPAY', request.body));
     } catch (error) { next(error); }
   });
 
-  router.post('/sandbox-confirm', authMiddleware.authenticate, authMiddleware.requireRole('Customer'), (request, response, next) => {
+  const confirmSandbox = (request, response, next) => {
     try { response.json(paymentService.confirmSandbox(request.auth, request.body)); } catch (error) { next(error); }
-  });
+  };
+  router.post('/sandbox-confirm', authMiddleware.authenticate, authMiddleware.requireRole('Customer'), confirmSandbox);
+  router.post('/demo-confirm', authMiddleware.authenticate, authMiddleware.requireRole('Customer'), confirmSandbox);
 
   router.get('/sandbox', (request, response) => {
     response.status(200).type('text').send('E-PACK local payment simulation. Confirm this transaction in the application window.');
