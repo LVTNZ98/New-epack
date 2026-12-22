@@ -9,7 +9,9 @@ const {
   removeObsoleteImages
 } = require('../services/productService');
 
-function createAdminRouter({ db, authMiddleware, uploadDirectory, siteContentService }) {
+function createAdminRouter({
+  db, authMiddleware, uploadDirectory, siteContentService, merchantPaymentProfileService
+}) {
   const router = express.Router();
   router.use(authMiddleware.authenticate, authMiddleware.requireRole('Admin'));
 
@@ -94,6 +96,22 @@ function createAdminRouter({ db, authMiddleware, uploadDirectory, siteContentSer
   router.put('/site-content/:key', (request, response, next) => {
     try {
       response.json({ content: siteContentService.update(request.params.key, request.body) });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  router.get('/payment-profile', (request, response, next) => {
+    try {
+      response.json({ profile: merchantPaymentProfileService.get() });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  router.put('/payment-profile', (request, response, next) => {
+    try {
+      response.json({ profile: merchantPaymentProfileService.update(request.body) });
     } catch (error) {
       next(error);
     }

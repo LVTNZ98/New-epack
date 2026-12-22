@@ -400,6 +400,62 @@ test('default terms replace only the legacy placeholder and are available withou
   assert.ok(content.body.content.version);
 });
 
+test('only Admin can edit the E-PACK demo payment profile exposed to checkout', async () => {
+  const { token: adminToken } = await login('admin', '1');
+  const { token: customerToken } = await login('brand.demo@epack.vn', 'Epack@2026');
+  const initial = await request(app).get('/api/payments/profile').expect(200);
+  assert.equal(initial.body.profile.businessName, 'Công ty TNHH Thương mại E-PACK Việt Nam');
+  assert.equal(initial.body.profile.bankName, 'Ngân hàng DEMO');
+  assert.equal(initial.body.profile.accountNumber, '000000000000');
+
+  await request(app).get('/api/admin/payment-profile').expect(401);
+  await request(app)
+    .put('/api/admin/payment-profile')
+    .set('Authorization', `Bearer ${customerToken}`)
+    .send(initial.body.profile)
+    .expect(403);
+
+  const updated = {
+    ...initial.body.profile,
+    representativeName: 'Đại diện Demo',
+    contactEmail: 'demo@epack.vn',
+    contactPhone: '19001234',
+    bankName: 'Ngân hàng thử nghiệm',
+    accountHolder: 'E-PACK DEMO',
+    accountNumber: '123456789012'
+  };
+  const saved = await request(app)
+    .put('/api/admin/payment-profile')
+    .set('Authorization', `Bearer ${adminToken}`)
+    .send(updated)
+    .expect(200);
+  assert.equal(saved.body.profile.representativeName, updated.representativeName);
+  assert.ok(saved.body.profile.updatedAt);
+  const checkoutProfile = await request(app).get('/api/payments/profile').expect(200);
+  assert.equal(checkoutProfile.body.profile.accountNumber, updated.accountNumber);
+
+  await request(app)
+    .put('/api/admin/payment-profile')
+    .set('Authorization', `Bearer ${adminToken}`)
+    .send({ ...updated, accountNumber: 'invalid' })
+    .expect(400);
+});
+
+test('demo commission split takes 4% once from discounted goods and leaves shipping to supplier', async () => {
+  const projectRoot = path.resolve(__dirname, '..', '..');
+  const rulesSource = await fs.readFile(
+    path.join(projectRoot, 'frontend', 'js', 'businessRules', 'commissionRules.js'),
+    'utf8'
+  );
+  const windowStub = {};
+  vm.runInNewContext(rulesSource, { window: windowStub });
+  const split = windowStub.EPackCommissionRules.calculateDemoSplit(105000, 100000);
+  assert.equal(split.commissionRate, 0.04);
+  assert.equal(split.commissionAmount, 4000);
+  assert.equal(split.supplierAmount, 101000);
+  assert.throws(() => windowStub.EPackCommissionRules.calculateDemoSplit(1000, 1001));
+});
+
 test('product upload and Admin product CRUD persist SQLite catalog images and clean local files', async () => {
   const { token: adminToken } = await login('admin', '1');
   const categoriesResponse = await request(app)

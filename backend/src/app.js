@@ -19,6 +19,7 @@ const { createAuthService } = require('./services/authService');
 const { createAuthMiddleware } = require('./middleware/auth');
 const { createPaymentService } = require('./services/paymentService');
 const { createSiteContentService } = require('./services/siteContentService');
+const { createMerchantPaymentProfileService } = require('./services/merchantPaymentProfileService');
 
 const BACKEND_ROOT = path.resolve(__dirname, '..');
 dotenv.config({ path: path.join(BACKEND_ROOT, '.env') });
@@ -45,6 +46,7 @@ function createApp({
   );
   const replyToChat = createChatService({ apiKey: geminiApiKey, generateReply });
   const siteContentService = createSiteContentService(db);
+  const merchantPaymentProfileService = createMerchantPaymentProfileService(db);
   const authService = createAuthService({ db, jwtSecret, siteContentService });
   const authMiddleware = createAuthMiddleware({ db, jwtSecret });
   const paymentService = createPaymentService({
@@ -87,7 +89,8 @@ function createApp({
     db,
     authMiddleware,
     uploadDirectory: uploadsDirectory,
-    siteContentService
+    siteContentService,
+    merchantPaymentProfileService
   }));
   app.use('/api/content', createContentRouter({ siteContentService }));
   app.use('/api/pricing', createPricingRouter({ db }));
@@ -95,7 +98,9 @@ function createApp({
   app.use('/api/rfqs', createRfqRouter({ db, authMiddleware }));
   app.use('/api/orders', createOrderRouter({ db, authMiddleware }));
   app.use('/api/workshops', createWorkshopRouter({ db, authMiddleware }));
-  app.use('/api/payments', createPaymentRouter({ authMiddleware, paymentService }));
+  app.use('/api/payments', createPaymentRouter({
+    authMiddleware, paymentService, merchantPaymentProfileService
+  }));
   app.use('/api/uploads', createUploadRouter({
     uploadDirectory: uploadsDirectory,
     publicBaseUrl: uploadsPublicBaseUrl,

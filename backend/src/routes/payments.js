@@ -1,7 +1,15 @@
 const express = require('express');
 
-function createPaymentRouter({ authMiddleware, paymentService }) {
+function createPaymentRouter({ authMiddleware, paymentService, merchantPaymentProfileService }) {
   const router = express.Router();
+
+  router.get('/profile', (request, response, next) => {
+    try {
+      response.json({ profile: merchantPaymentProfileService.get() });
+    } catch (error) {
+      next(error);
+    }
+  });
 
   router.get('/ipn', (request, response) => {
     try {
