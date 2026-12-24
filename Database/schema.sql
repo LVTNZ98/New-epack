@@ -1,6 +1,6 @@
 -- =====================================================================
 -- E-PACK - Nền tảng bao bì B2B
--- PHẦN 1: schema.sql  (SQLite 3.35+; 16 bảng + index)
+-- PHẦN 1: schema.sql  (SQLite 3.35+; 17 bảng + index)
 -- Chạy:  sqlite3 epack.db < schema.sql
 -- Quy ước:
 --   * Khóa chính : INTEGER PRIMARY KEY AUTOINCREMENT
@@ -15,6 +15,8 @@ PRAGMA foreign_keys = ON;
 
 -- Xóa theo thứ tự bảng con -> bảng cha để chạy lại file nhiều lần không lỗi
 DROP TABLE IF EXISTS blog_posts;
+DROP TABLE IF EXISTS site_content;
+DROP TABLE IF EXISTS merchant_payment_profile;
 DROP TABLE IF EXISTS voucher_usages;
 DROP TABLE IF EXISTS payments;
 DROP TABLE IF EXISTS order_items;
@@ -49,6 +51,8 @@ CREATE TABLE users (
                     CHECK (role IN ('CUSTOMER', 'WORKSHOP', 'ADMIN')),
     status          TEXT    NOT NULL DEFAULT 'active'
                     CHECK (status IN ('active', 'inactive', 'banned')),
+    terms_version   TEXT,
+    terms_accepted_at TEXT,
     created_at      TEXT    NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at      TEXT    NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
@@ -165,7 +169,34 @@ CREATE TABLE print_workshops (
     monthly_capacity          INTEGER NOT NULL DEFAULT 0 CHECK (monthly_capacity >= 0),
     machine_specs             TEXT,
     is_verified               INTEGER NOT NULL DEFAULT 0 CHECK (is_verified IN (0, 1)),
+    short_description         TEXT,
+    portfolio_file_url        TEXT,
+    portfolio_updated_at      TEXT,
+    bank_name                 TEXT    NOT NULL DEFAULT '',
+    bank_account_holder       TEXT    NOT NULL DEFAULT '',
+    bank_account_number       TEXT    NOT NULL DEFAULT '',
+    bank_branch               TEXT    NOT NULL DEFAULT '',
     FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
+);
+
+-- ---------------------------------------------------------------------
+-- 8a. workshop_products - Sản phẩm giới thiệu riêng của từng xưởng
+-- ---------------------------------------------------------------------
+CREATE TABLE workshop_products (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    workshop_id     INTEGER NOT NULL,
+    product_code    TEXT    NOT NULL UNIQUE,
+    category_id     INTEGER NOT NULL,
+    name            TEXT    NOT NULL,
+    material        TEXT    NOT NULL DEFAULT '',
+    dimensions_json TEXT    NOT NULL DEFAULT '[]' CHECK (json_valid(dimensions_json)),
+    min_order_qty   INTEGER NOT NULL CHECK (min_order_qty > 0),
+    description     TEXT    NOT NULL DEFAULT '',
+    is_active       INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1)),
+    created_at      TEXT    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at      TEXT    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (workshop_id) REFERENCES print_workshops (id) ON DELETE CASCADE,
+    FOREIGN KEY (category_id) REFERENCES categories (id) ON DELETE RESTRICT
 );
 
 -- ---------------------------------------------------------------------
@@ -300,7 +331,7 @@ CREATE TABLE payments (
     order_id        INTEGER NOT NULL,
     payment_code    TEXT    NOT NULL UNIQUE,
     method          TEXT    NOT NULL DEFAULT 'bank_transfer'
-                    CHECK (method IN ('bank_transfer', 'vnpay', 'momo', 'cod')),
+                    CHECK (method IN ('bank_transfer', 'stripe', 'vnpay', 'momo', 'cod')),
     payment_type    TEXT    NOT NULL DEFAULT 'deposit'
                     CHECK (payment_type IN ('deposit', 'balance', 'full', 'refund')),
     amount          NUMERIC NOT NULL CHECK (amount > 0),
@@ -343,6 +374,31 @@ CREATE TABLE blog_posts (
     FOREIGN KEY (author_id) REFERENCES users (id) ON DELETE RESTRICT
 );
 
+-- ---------------------------------------------------------------------
+-- 17. site_content - Nội dung pháp lý do Admin quản lý
+-- ---------------------------------------------------------------------
+CREATE TABLE site_content (
+    content_key TEXT PRIMARY KEY CHECK (content_key IN ('privacy-policy', 'terms-of-service')),
+    title       TEXT NOT NULL,
+    content_text TEXT NOT NULL,
+    updated_at  TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+-- ---------------------------------------------------------------------
+-- 18. merchant_payment_profile - Thông tin tài khoản E-PACK chỉ dùng demo
+-- ---------------------------------------------------------------------
+CREATE TABLE merchant_payment_profile (
+    id                  INTEGER PRIMARY KEY CHECK (id = 1),
+    business_name       TEXT NOT NULL,
+    representative_name TEXT NOT NULL,
+    contact_email       TEXT NOT NULL,
+    contact_phone       TEXT NOT NULL,
+    bank_name           TEXT NOT NULL,
+    account_holder      TEXT NOT NULL,
+    account_number      TEXT NOT NULL,
+    updated_at          TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
 -- =====================================================================
 -- INDEX (khóa ngoại + cột hay lọc/sắp xếp)
 -- =====================================================================
@@ -355,6 +411,7 @@ CREATE INDEX idx_categories_parent          ON categories (parent_id);
 CREATE INDEX idx_variants_category          ON product_variants (category_id);
 CREATE INDEX idx_variant_images_variant     ON variant_images (variant_id);
 CREATE INDEX idx_pricing_tiers_variant      ON pricing_tiers (variant_id, min_qty);
+CREATE INDEX idx_workshop_products_owner    ON workshop_products (workshop_id, is_active, id);
 
 CREATE INDEX idx_saved_designs_user         ON saved_designs (user_id);
 CREATE INDEX idx_saved_designs_variant      ON saved_designs (variant_id);

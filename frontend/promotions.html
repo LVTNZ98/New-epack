@@ -8,10 +8,15 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&subset=vietnamese&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/site.css?v=flash-marquee-2">
+  <link rel="stylesheet" href="css/site.css?v=flash-marquee-2-flash-covers-1">
 </head>
 <body>
   <div id="siteHeader"></div>
+  <!-- ============================================================================
+  [FEATURE: CHỨC NĂNG VOUCHER & TÍNH GIÁ]
+  [TECH-SPEC: Tìm/lọc chương trình khuyến mãi đang hoạt động; tồn kho và điều kiện cuối cùng phải do API xác thực.]
+  [FILES-SYNC: frontend/promotions.html, frontend/js/promotionsPage.js, frontend/js/businessRules/voucherRules.js, backend/src/routes/vouchers.js (đích)]
+  ============================================================================ -->
   <main class="wrap section promotions-page">
     <header class="page-head">
       <span class="eyebrow"><i></i> Ưu đãi E-PACK</span>
@@ -34,6 +39,6 @@
   <div id="siteFooter"></div>
   <div id="aiWidget"></div>
   <script src="js/businessRules/authRules.js"></script><script src="js/businessRules/pricingRules.js"></script><script src="js/businessRules/rfqOrderRules.js"></script><script src="js/businessRules/matchingRules.js"></script><script src="js/data/vouchers.js"></script><script src="js/businessRules/voucherRules.js"></script><script src="js/businessRules/index.js"></script><script src="js/mockDb.js"></script><script src="js/store.js"></script>
-  <script src="js/app.js"></script><script src="js/data/promotions.js"></script><script src="js/promotionsPage.js"></script>
+  <script src="js/apiService.js"></script><script src="js/app.js"></script><script src="js/data/promotions.js?v=flash-covers-1"></script><script src="js/promotionsPage.js"></script>
 </body>
 </html>

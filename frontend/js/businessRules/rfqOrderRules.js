@@ -8,6 +8,11 @@
     Completed: 'Hoàn thành'
   };
 
+  // ============================================================================
+  // [FEATURE: CHỨC NĂNG YÊU CẦU BÁO GIÁ (RFQ) & LỌC XƯỞNG PHÙ HỢP]
+  // [TECH-SPEC: Validate RFQ, tạo bid và order chỉ từ quote thuộc RFQ; giữ ownership, snapshot specs và chuyển trạng thái hợp lệ.]
+  // [FILES-SYNC: frontend/product-detail.html, frontend/js/businessRules/matchingRules.js, frontend/js/apiService.js, backend/src/routes/rfqs.js (đích)]
+  // ============================================================================
   function validateRfq(input) {
     if (!input || !String(input.productName || '').trim() || !Number.isFinite(Number(input.quantity)) || Number(input.quantity) <= 0) {
       throw new Error('Thiếu tên sản phẩm hoặc số lượng hợp lệ để tạo yêu cầu báo giá.');
@@ -15,6 +20,11 @@
     return true;
   }
 
+  // ============================================================================
+  // [FEATURE: CHỨC NĂNG THIẾT KẾ 2D/3D & WHITE-LABEL]
+  // [TECH-SPEC: RFQ giữ design/artwork metadata, logo placement và hideEpackMark cùng phí white-label trong snapshot.]
+  // [FILES-SYNC: frontend/product-detail.html, frontend/js/uploadService.js, frontend/js/businessRules/pricingRules.js, backend/src/routes/rfqs.js (đích)]
+  // ============================================================================
   function createRfq(input, buyerName, makeId, userId) {
     validateRfq(input);
     return {
@@ -216,15 +226,18 @@
     return String(value || '').trim().toLowerCase();
   }
 
-  function calculatePaymentBreakdown(totalAmount, paymentMethod) {
+  function calculatePaymentBreakdown(totalAmount, paymentMethod, depositOverride) {
     const total = Number(totalAmount);
     if (totalAmount === null || totalAmount === '' || typeof totalAmount === 'boolean'
       || !Number.isFinite(total) || total < 0) {
       throw new Error('Tổng tiền phải là số hợp lệ và không âm.');
     }
 
-    if (paymentMethod === 'B2B_DEPOSIT_50') {
-      const depositAmount = Math.round(total * 0.5);
+    if (paymentMethod === 'B2B_DEPOSIT_50' || paymentMethod === 'deposit') {
+      const depositAmount = depositOverride === undefined ? Math.round(total * 0.5) : Number(depositOverride);
+      if (!Number.isFinite(depositAmount) || depositAmount < 0 || depositAmount > total) {
+        throw new Error('Số tiền đặt cọc phải nằm trong khoảng từ 0 đến tổng tiền.');
+      }
       const balanceDueOnDelivery = total - depositAmount;
       return {
         paymentMethod,
@@ -237,7 +250,7 @@
         amountDueOnDelivery: balanceDueOnDelivery
       };
     }
-    if (paymentMethod === 'VNPAY_SANDBOX') {
+    if (paymentMethod === 'full') {
       return {
         paymentMethod,
         paymentType: 'full',

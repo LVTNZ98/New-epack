@@ -10,21 +10,47 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&subset=vietnamese&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="css/site.css">
   <style>
-    .legal-placeholder{max-width:800px;margin:42px auto 0;border:1px solid var(--color-border);border-radius:16px;background:var(--color-bg-card);padding:clamp(22px,5vw,48px);box-shadow:var(--shadow)}
-    .legal-placeholder h1{margin:12px 0;color:var(--color-primary);font-size:clamp(27px,4vw,36px)}
-    .legal-placeholder p{margin:0;color:var(--muted);font-size:13px}
+    .legal-card{max-width:800px;margin:42px auto 0;border:1px solid var(--color-border);border-radius:16px;background:var(--color-bg-card);padding:clamp(22px,5vw,48px);box-shadow:var(--shadow)}
+    .legal-card h1{margin:12px 0 22px;color:var(--color-primary);font-size:clamp(27px,4vw,36px)}
+    .legal-content{margin:0;color:#52605a;font-size:13px;line-height:1.75;white-space:pre-line}
   </style>
 </head>
 <body>
   <div id="siteHeader"></div>
-  <main class="wrap legal-placeholder">
+  <main class="wrap legal-card">
     <span class="eyebrow"><i></i> Thông tin pháp lý E-PACK</span>
     <h1>Điều khoản dịch vụ</h1>
-    <p>Nội dung điều khoản dịch vụ đang được chuẩn bị và sẽ được cập nhật tại đây.</p>
+    <p class="legal-content" id="termsContent">1. Phạm vi dịch vụ
+E-PACK cung cấp nền tảng kết nối khách hàng có nhu cầu sản xuất bao bì với các xưởng cung ứng, hỗ trợ trao đổi yêu cầu, nhận báo giá và theo dõi đơn hàng. E-PACK không phải là đơn vị sản xuất, trừ khi có thỏa thuận riêng được xác nhận bằng văn bản.
+
+2. Tài khoản và thông tin cung cấp
+Người dùng cần cung cấp thông tin chính xác, cập nhật thông tin khi có thay đổi và tự bảo vệ thông tin đăng nhập. Người dùng chịu trách nhiệm đối với hoạt động được thực hiện qua tài khoản của mình và cần thông báo sớm cho E-PACK khi nghi ngờ tài khoản bị truy cập trái phép.
+
+3. Yêu cầu báo giá và xác nhận đơn hàng
+Khách hàng chịu trách nhiệm về tính chính xác của số lượng, kích thước, vật liệu, nội dung in và thời hạn yêu cầu. Báo giá, thời gian sản xuất và các điều kiện giao hàng chỉ có hiệu lực theo nội dung được các bên xác nhận cho từng đơn hàng.
+
+4. Thanh toán và xử lý đơn hàng
+Người dùng cần kiểm tra kỹ thông tin đơn hàng và điều kiện thanh toán trước khi xác nhận. Nếu nền tảng cung cấp chức năng thanh toán hoặc giữ tiền, giao dịch còn tuân theo thông tin và quy trình hiển thị tại bước thanh toán. Mọi thay đổi hoặc tranh chấp đơn hàng cần được trao đổi qua kênh hỗ trợ của E-PACK và các bên liên quan.
+
+5. Quyền đối với nội dung và thiết kế
+Người dùng cam kết có quyền sử dụng hình ảnh, logo, nội dung và tệp thiết kế gửi lên nền tảng. Người dùng vẫn giữ quyền đối với nội dung của mình và cho phép E-PACK cùng xưởng liên quan sử dụng nội dung đó trong phạm vi cần thiết để báo giá, chuẩn bị mẫu và thực hiện đơn hàng.
+
+6. Sử dụng nền tảng
+Không sử dụng dịch vụ để cung cấp thông tin giả mạo, vi phạm pháp luật hoặc quyền của bên thứ ba, phát tán mã độc hay gây cản trở hoạt động của nền tảng. E-PACK có thể giới hạn quyền truy cập khi phát hiện dấu hiệu lạm dụng hoặc rủi ro an toàn.
+
+7. Dữ liệu cá nhân và thay đổi điều khoản
+Việc thu thập, sử dụng và bảo vệ dữ liệu được thực hiện theo Chính sách bảo mật được công bố trên nền tảng. E-PACK có thể cập nhật Điều khoản dịch vụ; phiên bản mới sẽ được công bố tại trang này và người dùng sẽ được yêu cầu xác nhận lại khi đăng ký nếu nội dung thay đổi.</p>
   </main>
   <div id="siteFooter"></div>
   <div id="aiWidget"></div>
   <script src="js/businessRules/authRules.js"></script><script src="js/businessRules/pricingRules.js"></script><script src="js/businessRules/rfqOrderRules.js"></script><script src="js/businessRules/matchingRules.js"></script><script src="js/businessRules/index.js"></script><script src="js/mockDb.js"></script><script src="js/store.js"></script>
-  <script src="js/app.js"></script>
+  <script src="js/apiService.js"></script><script src="js/app.js"></script>
+  <script>
+    window.EPackApiService.getPublicSiteContent('terms-of-service').then(content=>{
+      if(!content.content.includes('đang được chuẩn bị')){
+        document.getElementById('termsContent').textContent=content.content;
+      }
+    }).catch(error=>console.warn('Không thể tải điều khoản dịch vụ từ Backend.',error));
+  </script>
 </body>
 </html>

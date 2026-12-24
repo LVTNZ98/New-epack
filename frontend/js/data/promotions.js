@@ -1,6 +1,19 @@
 (function () {
   const campaigns = Array.isArray(window.VOUCHER_CAMPAIGNS) ? window.VOUCHER_CAMPAIGNS : [];
   const campaignsByCode = new Map(campaigns.map(campaign => [campaign.code.toUpperCase(), campaign]));
+  const promotionCoverImages = {
+    BULK3: 'img/promotions/bulk3.png',
+    BULK200: 'img/promotions/bulk200.png',
+    COMBO5: 'img/promotions/combo5.png',
+    MULTI5: 'img/promotions/multi5.png',
+    PACK10: 'img/promotions/pack10.png',
+    REFER100K: 'img/promotions/refer100k.png',
+    REORDER3: 'img/promotions/reorder3.png',
+    SEASONAL: 'img/promotions/seasonal.png',
+    WELCOME: 'img/promotions/welcome.png'
+  };
+
+  window.getPromotionCoverImage = code => promotionCoverImages[String(code || '').trim().toUpperCase()] || '';
 
   window.MOCK_PROMOTIONS = campaigns.map(campaign => ({
     id: `promo_${campaign.id}`,

@@ -78,6 +78,11 @@
     return Boolean(destination && regions.includes(destination));
   }
 
+  // ============================================================================
+  // [FEATURE: CHỨC NĂNG YÊU CẦU BÁO GIÁ (RFQ) & LỌC XƯỞNG PHÙ HỢP]
+  // [TECH-SPEC: Lọc theo category, MOQ/capacity và xếp hạng verified/địa phương; server phải tính lại từ dữ liệu DB.]
+  // [FILES-SYNC: frontend/js/businessRules/matchingRules.js, frontend/js/apiService.js, backend/src/services/matchingService.js (đích)]
+  // ============================================================================
   function findMatchingWorkshops(rfqSpecs, workshops) {
     if (!rfqSpecs || !Array.isArray(workshops)) return [];
     const categories = requiredCategories(rfqSpecs);

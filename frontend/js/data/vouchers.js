@@ -1,8 +1,13 @@
+// ============================================================================
+// [FEATURE: CHỨC NĂNG VOUCHER & TÍNH GIÁ]
+// [TECH-SPEC: Seed campaign/điều kiện cho demo; Express phải đối chiếu vouchers và voucher_usages, không tin số lượng phía browser.]
+// [FILES-SYNC: frontend/js/businessRules/voucherRules.js, frontend/js/promotionsPage.js, backend/src/routes/vouchers.js (đích)]
+// ============================================================================
 (function () {
   const startsAt = '2026-12-18T00:00:00.000Z';
 
   // Add campaigns here with the same camelCase fields as the future Vouchers entity.
-  // Set eligibility flags and limits explicitly so frontend rules can migrate to ASP.NET Core unchanged.
+  // Set eligibility flags and limits explicitly for the future Node.js API mapper.
   window.VOUCHER_CAMPAIGNS = [
     {
       id: 'welcome',

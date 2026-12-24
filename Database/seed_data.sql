@@ -5,10 +5,8 @@
 -- MẬT KHẨU DEMO: admin=1; brand.demo@epack.vn=Epack@2026;
 -- linh@example.vn=123456; xuongin.saigon@epack.vn=Supplier@2026;
 -- xuong.dongnai@example.vn=123456.
--- password_hash theo định dạng ASP.NET Core Identity PasswordHasher V3
--- (PBKDF2-HMAC-SHA256, 10.000 vòng, salt 16 byte) -> xác thực được bằng
--- PasswordHasher<TUser>.VerifyHashedPassword(...). Nếu dự án dùng BCrypt
--- hoặc cách băm khác, hãy thay giá trị cột này bằng hash tương ứng.
+-- password_hash dùng BCrypt với cost 12; API Node.js xác thực bằng bcryptjs.
+-- Các hash dưới đây tương ứng với mật khẩu demo ghi ở trên.
 -- Số điện thoại, email, mã số thuế, địa chỉ là dữ liệu giả để kiểm thử.
 -- =====================================================================
 PRAGMA foreign_keys = ON;
@@ -16,11 +14,11 @@ BEGIN TRANSACTION;
 
 -- ---------- 1. users: 1 admin, 2 khách B2B, 2 xưởng ----------
 INSERT INTO users (id, username, email, password_hash, full_name, phone, company_name, tax_code, company_address, member_tier, role, status, created_at, updated_at) VALUES
-(1, 'admin', 'admin@epack.example', 'AQAAAAEAACcQAAAAECGS0utMRAVKxWyMb78r+brq4kzggG4hz9d8y/KMMw0k59FXuRQb6EyeGDCJP/0ong==', 'Quản trị viên E-PACK', '0900000001', 'E-PACK', NULL, NULL, 'STANDARD', 'ADMIN', 'active', '2026-11-01 02:00:00', '2026-11-01 02:00:00'),
-(2, 'brand.demo@epack.vn', 'brand.demo@epack.vn', 'AQAAAAEAACcQAAAAEHCzfQLc1fwBFQz6C9XgF+KTvvBDzqFINoQkSxL+J31kGzYsUqPAII9s6AZlAbCMdg==', 'Cà Phê Mộc', '0901234567', 'Cà Phê Mộc', NULL, NULL, 'STANDARD', 'CUSTOMER', 'active', '2026-12-01 09:00:00', '2026-12-01 09:00:00'),
-(3, 'linh@example.vn', 'linh@example.vn', 'AQAAAAEAACcQAAAAEOvtt2cXKV+6VVSvkbDIOfSd5NT9BVsMsJb410taOQQ/ysJRTOMcaMu4Y7CgPdu1JA==', 'Linh Nguyễn', '0912345678', NULL, NULL, NULL, 'STANDARD', 'CUSTOMER', 'active', '2026-12-03 09:00:00', '2026-12-03 09:00:00'),
-(4, 'xuongin.saigon@epack.vn', 'xuongin.saigon@epack.vn', 'AQAAAAEAACcQAAAAEA32dauk6Zu/eRgS12S7j9diq42hFG7W1oQfxhIJ3iezZRVfANR5wYwY2tndSUqKwA==', 'Xưởng In Tân Bình', '0907654321', 'Xưởng In Tân Bình', NULL, NULL, 'STANDARD', 'WORKSHOP', 'active', '2026-12-02 09:00:00', '2026-12-02 09:00:00'),
-(5, 'xuong.dongnai@example.vn', 'xuong.dongnai@example.vn', 'AQAAAAEAACcQAAAAEMISrPo68/yIM9x0GW1ywfV5V30bWZEv98eN01sJHtjQqC2GJNjQG3dLE7VKXHO0ww==', 'Bao Bì Đồng Nai', '0987654321', 'Bao Bì Đồng Nai', NULL, NULL, 'STANDARD', 'WORKSHOP', 'active', '2026-12-04 09:00:00', '2026-12-04 09:00:00');
+(1, 'admin', 'admin@epack.example', '$2b$12$xg5TCTHTnmP9I2QL3xQ3h.TFsFRsDRl07StzLAOcrP8IEYWPHOWcK', 'Quản trị viên E-PACK', '0900000001', 'E-PACK', NULL, NULL, 'STANDARD', 'ADMIN', 'active', '2026-11-01 02:00:00', '2026-11-01 02:00:00'),
+(2, 'brand.demo@epack.vn', 'brand.demo@epack.vn', '$2b$12$OjWzDq7O9EjtTaLyEEnS.e5/TI6siSLZQQ4TXQ4v.FtEmVkO5zVnq', 'Cà Phê Mộc', '0901234567', 'Cà Phê Mộc', NULL, NULL, 'STANDARD', 'CUSTOMER', 'active', '2026-12-01 09:00:00', '2026-12-01 09:00:00'),
+(3, 'linh@example.vn', 'linh@example.vn', '$2b$12$2YwmBQ0yN7Q5pdqVod/yrukb3BGSokNpTrfqDpO5EvaXxQkZNk3by', 'Linh Nguyễn', '0912345678', NULL, NULL, NULL, 'STANDARD', 'CUSTOMER', 'active', '2026-12-03 09:00:00', '2026-12-03 09:00:00'),
+(4, 'xuongin.saigon@epack.vn', 'xuongin.saigon@epack.vn', '$2b$12$RrE24YL.TgVLl69wxddTSePMb5G/ncLZb8/OMtwhABrEfUWHb521G', 'Xưởng In Tân Bình', '0907654321', 'Xưởng In Tân Bình', NULL, NULL, 'STANDARD', 'WORKSHOP', 'active', '2026-12-02 09:00:00', '2026-12-02 09:00:00'),
+(5, 'xuong.dongnai@example.vn', 'xuong.dongnai@example.vn', '$2b$12$LsW5K6yzhJn0GXqlckrV5.5eNKZ7BFCj69DwT71W.rF4Yw6hGdW/S', 'Bao Bì Đồng Nai', '0987654321', 'Bao Bì Đồng Nai', NULL, NULL, 'STANDARD', 'WORKSHOP', 'active', '2026-12-04 09:00:00', '2026-12-04 09:00:00');
 
 -- ---------- 2. user_addresses ----------
 INSERT INTO user_addresses (id, user_id, recipient_name, phone, province_city, district, address_detail, is_default) VALUES
@@ -155,5 +153,13 @@ INSERT INTO blog_posts (id, author_id, title, slug, topic_tag, content_html, die
  'khuon-be-mau-tube-giay-tron', 'khuon-be',
  '<p>Chiều dài nhãn bọc = π × đường kính ngoài + 5mm phần chồng mí. Tải file khuôn bế mẫu bên dưới.</p>',
  '/downloads/dielines/tube-d75-h150.pdf', 415, '2026-12-01 02:00:00');
+
+INSERT INTO merchant_payment_profile
+  (id, business_name, representative_name, contact_email, contact_phone,
+   bank_name, account_holder, account_number)
+VALUES
+  (1, 'Công ty TNHH Thương mại E-PACK Việt Nam', 'Nguyễn Văn A',
+   'contact@epack.vn', '19006868', 'Ngân hàng DEMO',
+   'E-PACK VIET NAM', '000000000000');
 
 COMMIT;

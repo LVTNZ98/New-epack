@@ -12,6 +12,11 @@
 </head>
 <body data-dashboard-role="supplier">
   <div id="siteHeader"></div>
+  <!-- ============================================================================
+  [FEATURE: CHỨC NĂNG DASHBOARD XƯỞNG ĐỐI TÁC]
+  [TECH-SPEC: Lọc RFQ phù hợp, gửi quote, cập nhật hồ sơ năng lực và tiến độ; mọi thao tác cần ownership của workshop.]
+  [FILES-SYNC: frontend/supplier-dashboard.html, frontend/js/dashboard.js, frontend/js/apiService.js, backend/src/routes/rfqs.js, backend/src/routes/workshops.js (đích)]
+  ============================================================================ -->
   <main class="wrap">
     <header class="page-head dashboard-heading">
       <div><span class="eyebrow"><i></i> Cổng xưởng đối tác</span><h1>Xưởng In Tân Bình</h1><p>Quản lý RFQ mới, đơn hàng trúng thầu và hồ sơ năng lực xưởng.</p></div>
@@ -22,8 +27,15 @@
         <button type="button" data-dashboard-tab="rfqs" aria-selected="true">⌕ Sàn yêu cầu báo giá</button>
         <button type="button" data-dashboard-tab="orders" aria-selected="false">▣ Đơn hàng trúng thầu</button>
         <button type="button" data-dashboard-tab="profile" aria-selected="false">⚙ Hồ sơ năng lực xưởng</button>
+        <button type="button" data-dashboard-tab="payment" aria-selected="false">▤ Thông tin thanh toán</button>
+        <button type="button" data-dashboard-tab="products" aria-selected="false">▣ Sản phẩm</button>
       </nav>
       <div class="dashboard-content">
+        <!-- ============================================================================
+        [FEATURE: CHỨC NĂNG YÊU CẦU BÁO GIÁ (RFQ) & LỌC XƯỞNG PHÙ HỢP]
+        [TECH-SPEC: Chỉ hiển thị RFQ phù hợp năng lực xưởng; báo giá lặp và giá/lead time không hợp lệ phải bị từ chối.]
+        [FILES-SYNC: frontend/supplier-dashboard.html, frontend/js/businessRules/matchingRules.js, frontend/js/businessRules/rfqOrderRules.js, backend/src/routes/rfqs.js (đích)]
+        ============================================================================ -->
         <section class="panel dashboard-panel" id="supplier-rfqs">
           <div class="section-head"><div><h2>RFQ mới từ khách hàng</h2><p>Gửi báo giá cạnh tranh cho các yêu cầu phù hợp năng lực.</p></div><span class="badge" id="supplierRfqCount"></span></div>
           <div id="supplierRfqList" class="dashboard-card-list"></div>
@@ -47,6 +59,34 @@
             <p class="muted small" id="supplierProfileSaved" role="status" hidden>Hồ sơ năng lực đã được lưu.</p>
           </form>
         </section>
+        <section class="panel dashboard-panel" id="supplier-payment" hidden>
+          <div class="section-head"><div><h2>Thông tin thanh toán</h2><p>Dùng để đối soát và thanh toán cho xưởng khi có hỗ trợ chi trả.</p></div></div>
+          <form id="supplierPaymentForm" class="form-grid">
+            <label class="field"><span>Ngân hàng</span><input name="bankName" maxlength="120" autocomplete="organization" placeholder="Tên ngân hàng" required></label>
+            <label class="field"><span>Chủ tài khoản</span><input name="accountHolder" maxlength="120" autocomplete="name" placeholder="Tên chủ tài khoản" required></label>
+            <label class="field"><span>Số tài khoản</span><input name="accountNumber" inputmode="numeric" autocomplete="off" placeholder="Nhập số tài khoản" required></label>
+            <label class="field"><span>Chi nhánh</span><input name="branch" maxlength="120" placeholder="Chi nhánh (không bắt buộc)"></label>
+            <p class="muted small" style="grid-column:1/-1">Số tài khoản chỉ nhà cung cấp và Admin được xem. Khách hàng chỉ thấy tên ngân hàng và chủ tài khoản.</p>
+            <button class="btn btn-primary" type="submit">Lưu thông tin thanh toán</button>
+            <p class="muted small" id="supplierPaymentSaved" role="status" hidden>Thông tin thanh toán đã được lưu.</p>
+          </form>
+        </section>
+        <section class="panel dashboard-panel" id="supplier-products" hidden>
+          <div class="section-head"><div><h2>Sản phẩm của xưởng</h2><p>Sản phẩm được gắn mã giới thiệu riêng và liên kết với xưởng của bạn.</p></div></div>
+          <form id="supplierProductForm" class="form-grid supplier-product-form">
+            <input type="hidden" name="productId">
+            <label class="field"><span>Tên sản phẩm</span><input name="name" maxlength="160" required></label>
+            <label class="field"><span>Danh mục</span><select name="categorySlug" required></select></label>
+            <label class="field"><span>Chất liệu</span><input name="material" maxlength="100" placeholder="Ví dụ: Kraft"></label>
+            <label class="field"><span>Kích thước (mm)</span><input name="dimensions" placeholder="Ví dụ: 150, 100, 50" required></label>
+            <label class="field"><span>Số lượng đặt tối thiểu</span><input name="minOrderQty" type="number" min="1" step="1" required></label>
+            <label class="field supplier-product-active"><input name="isActive" type="checkbox" checked> Đang giới thiệu</label>
+            <label class="field" style="grid-column:1/-1"><span>Mô tả</span><textarea name="description" maxlength="1000" placeholder="Mô tả ngắn về quy cách hoặc điểm nổi bật"></textarea></label>
+            <button class="btn btn-primary" id="supplierProductSubmit" type="submit">Thêm sản phẩm</button>
+            <button class="btn btn-outline" id="supplierProductReset" type="reset" hidden>Hủy chỉnh sửa</button>
+          </form>
+          <div id="supplierProductList" class="dashboard-card-list"></div>
+        </section>
       </div>
     </div>
   </main>
@@ -64,6 +104,6 @@
     </form>
   </dialog>
   <div id="siteFooter"></div><div id="aiWidget"></div>
-  <script src="js/businessRules/authRules.js"></script><script src="js/businessRules/pricingRules.js"></script><script src="js/businessRules/rfqOrderRules.js"></script><script src="js/businessRules/matchingRules.js"></script><script src="js/businessRules/index.js"></script><script src="js/mockDb.js"></script><script src="js/store.js"></script><script src="js/app.js"></script><script src="js/apiService.js"></script><script src="js/uploadService.js"></script><script src="js/dashboard.js"></script>
+  <script src="js/businessRules/authRules.js"></script><script src="js/businessRules/pricingRules.js"></script><script src="js/businessRules/rfqOrderRules.js"></script><script src="js/businessRules/matchingRules.js"></script><script src="js/businessRules/commissionRules.js"></script><script src="js/businessRules/index.js"></script><script src="js/mockDb.js"></script><script src="js/store.js"></script><script src="js/app.js"></script><script src="js/apiService.js"></script><script src="js/uploadService.js"></script><script src="js/dashboard.js"></script>
 </body>
 </html>

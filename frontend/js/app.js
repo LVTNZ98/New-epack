@@ -27,7 +27,7 @@
         <a class="brand-logo" href="index.html" aria-label="E-PACK, về trang chủ"><img class="brand-logo-image" src="img/logo.jpg" alt=""></a>
         <div class="nav-links">
           <a href="category.html">Tìm bao bì</a><a href="product-detail.html?id=box-1&amp;studio=1">Thiết kế từ đầu</a><a href="index.html#flash-sale">Ưu đãi</a>
-          <a href="account.html" id="roleDashboardLink">Đơn hàng</a><a href="admin-dashboard.html">Quản trị</a>
+          <a href="account.html" id="roleDashboardLink">Đơn hàng</a>
         </div>
         <div class="nav-actions">
           <a class="btn btn-outline btn-small desktop-link" href="category.html">Khám phá mẫu</a>
@@ -88,6 +88,11 @@
           </div>
         </div>
       </footer>`;
+    // ============================================================================
+    // [FEATURE: CHỨC NĂNG TRỢ LÝ AI HYBRID CHATBOT]
+    // [TECH-SPEC: Gắn launcher, lời chào, prompt và form chat vào placeholder dùng chung trên các trang.]
+    // [FILES-SYNC: frontend/index.html, frontend/js/chatService.js, backend/src/routes/chat.js (đích)]
+    // ============================================================================
     const widget = document.getElementById('aiWidget');
     if (widget) widget.innerHTML = `
       <button class="chat-launcher" id="chatLauncher" type="button" aria-label="Mở trợ lý tư vấn bao bì" aria-expanded="false" aria-controls="chatPanel">
@@ -122,7 +127,7 @@
     const user = mockDb.getSession();
     if (!user) {
       const dashboardLink = document.getElementById('roleDashboardLink');
-      if (dashboardLink) { dashboardLink.href = 'account.html'; dashboardLink.textContent = 'Đơn hàng'; }
+      if (dashboardLink) { dashboardLink.hidden = false; dashboardLink.href = 'account.html'; dashboardLink.textContent = 'Đơn hàng'; }
       control.innerHTML = '<a class="btn btn-outline btn-small desktop-link" href="register.html">Đăng ký</a><button class="btn btn-primary btn-small" id="openLogin" type="button">Đăng nhập</button>';
       return;
     }
@@ -130,12 +135,16 @@
     const icon = user.role === 'Supplier' ? '🏭' : user.role === 'Admin' ? '🛡️' : '👤';
     const roleLabel = user.role === 'Admin' ? 'Quản trị viên' : user.role === 'Supplier' ? 'Nhà cung ứng' : 'Khách hàng cá nhân';
     const links = user.role === 'Admin'
-      ? [['Quản lý thành viên','admin-dashboard.html#members']]
+    ? [['Quản lý thành viên','admin-dashboard.html#members'],['Hệ thống','admin-dashboard.html#system']]
       : user.role === 'Supplier'
         ? [['Sàn yêu cầu báo giá mới','supplier-dashboard.html#rfqs'],['Đơn hàng trúng thầu','supplier-dashboard.html#orders'],['Hồ sơ năng lực xưởng','supplier-dashboard.html#profile']]
         : [['Yêu cầu báo giá','buyer-dashboard.html#buyer-rfqs'],['Đơn hàng của tôi','buyer-dashboard.html#buyer-orders'],['Mẫu thiết kế đã lưu','buyer-dashboard.html#buyer-designs'],['Giỏ hàng bao bì','checkout.html']];
     const dashboardLink = document.getElementById('roleDashboardLink');
-    if (dashboardLink) { dashboardLink.href = dashboard; dashboardLink.textContent = user.role === 'Admin' ? 'Quản trị viên' : user.role === 'Supplier' ? 'Dashboard xưởng' : 'Dashboard khách hàng'; }
+    if (dashboardLink) {
+      dashboardLink.hidden = user.role === 'Admin';
+      dashboardLink.href = dashboard;
+      dashboardLink.textContent = user.role === 'Supplier' ? 'Dashboard xưởng' : 'Dashboard khách hàng';
+    }
     control.innerHTML = `
       <details class="user-menu">
         <summary>${icon} ${escape(user.fullName)} · ${roleLabel} ▾</summary>
@@ -146,6 +155,11 @@
       </details>`;
   }
 
+  // ============================================================================
+  // [FEATURE: CHỨC NĂNG ĐĂNG KÝ, ĐĂNG NHẬP & PHÂN QUYỀN GUEST]
+  // [TECH-SPEC: Tạo login dialog, đăng nhập/đăng xuất role mock và chuyển về trang returnTo sau xác thực.]
+  // [FILES-SYNC: frontend/register.html, frontend/checkout.html, frontend/js/businessRules/authRules.js, backend/src/routes/auth.js (đích)]
+  // ============================================================================
   function mountAccountDialog() {
     if (document.getElementById('loginDialog')) return;
     const dialog = document.createElement('dialog');
@@ -165,12 +179,16 @@
       </div>`;
     document.body.append(dialog);
     document.getElementById('closeLogin').addEventListener('click',()=>dialog.close());
-    document.getElementById('loginForm').addEventListener('submit',event=>{
+    document.getElementById('loginForm').addEventListener('submit',async event=>{
       event.preventDefault();
       const error = document.getElementById('loginError');
       try {
-        const user = authRules.authenticate(mockDb,document.getElementById('loginEmail').value,document.getElementById('loginPassword').value);
-        mockDb.saveSession(user);
+        const result = await window.EPackApiService.login(
+          document.getElementById('loginEmail').value,
+          document.getElementById('loginPassword').value
+        );
+        const user = result.user;
+        mockDb.saveSession(user,result.token);
         renderAccountControl();
         dialog.close();
         toast(`Đăng nhập thành công với vai trò ${roleLabel(user.role)}.`);
@@ -181,7 +199,7 @@
         error.hidden = false;
       }
     });
-    document.getElementById('accountControl')?.addEventListener('click',event=>{
+    document.getElementById('accountControl')?.addEventListener('click',async event=>{
       if (event.target.closest('#openLogin')) {
         document.getElementById('loginForm').reset();
         document.getElementById('loginError').hidden = true;
@@ -218,6 +236,11 @@
     window.location.replace('register.html?login=1');
   }
 
+  // ============================================================================
+  // [FEATURE: CHỨC NĂNG NGƯỜI XEM & TRANG CHỦ]
+  // [TECH-SPEC: Tạo card danh mục/mẫu với giá tham khảo và link cấu hình; không xác nhận giá bán cuối.]
+  // [FILES-SYNC: frontend/index.html, frontend/category.html, frontend/js/store.js, backend/src/routes/catalog.js (đích)]
+  // ============================================================================
   function productCard(product, options) {
     const showDieline = options?.showDieline !== false;
     const featured = options?.featured === true;
@@ -339,6 +362,11 @@
     window.setTimeout(() => item.remove(),3600);
   }
 
+  // ============================================================================
+  // [FEATURE: CHỨC NĂNG TRỢ LÝ AI HYBRID CHATBOT]
+  // [TECH-SPEC: Gửi hội thoại qua chatService, render câu trả lời/action an toàn và báo lỗi khi tải service thất bại.]
+  // [FILES-SYNC: frontend/js/app.js, frontend/js/chatService.js, frontend/js/apiService.js, backend/src/routes/chat.js (đích)]
+  // ============================================================================
   function initChat() {
     const launcher = document.getElementById('chatLauncher');
     const panel = document.getElementById('chatPanel');

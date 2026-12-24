@@ -3,6 +3,7 @@
   const store = window.EPackStore;
   const ui = window.EPackUI;
   const paymentRules = window.EPackBusinessRules.payment;
+  const commissionRules = window.EPackCommissionRules;
   const role = document.body.dataset.dashboardRole;
   const session = window.EPackMockDb.getSession();
   const expectedRole = role === 'supplier' ? 'Supplier' : 'Customer';
@@ -34,8 +35,10 @@
     }
   });
   const dimensions = value => {
-    const size = value || {};
-    return `${size.length || 0} × ${size.width || 0} × ${size.height || 0} mm`;
+    const size = Array.isArray(value)
+      ? { length: value[0], width: value[1], height: value[2] }
+      : value || {};
+    return `${size.length ?? '—'} × ${size.width ?? '—'} × ${size.height ?? '—'} mm`;
   };
   const statusNames = { Pending: 'Đang chờ báo giá', Quoted: 'Đã có báo giá', Accepted: 'Đã chốt xưởng' };
   let portfolioAsset = null;
@@ -49,6 +52,11 @@
   const initialTab = document.querySelector(`[data-dashboard-tab="${CSS.escape(requestedTab)}"]`);
   if (initialTab) initialTab.click();
 
+  // ============================================================================
+  // [FEATURE: CHỨC NĂNG DASHBOARD KHÁCH HÀNG]
+  // [TECH-SPEC: Render RFQ của buyer, so sánh bid, đề xuất xưởng và xem hồ sơ năng lực theo từng quote.]
+  // [FILES-SYNC: frontend/buyer-dashboard.html, frontend/js/apiService.js, frontend/js/businessRules/matchingRules.js, backend/src/routes/rfqs.js (đích)]
+  // ============================================================================
   async function renderBuyerRfqs() {
     const rfqs = await api.getRfqsByBuyer();
     $('buyerRfqCount').textContent = `${rfqs.length} yêu cầu`;
@@ -71,25 +79,87 @@
     }).join('') || '<div class="empty-state">Bạn chưa gửi yêu cầu báo giá nào. Hãy bắt đầu thiết kế bao bì để gửi yêu cầu.</div>';
   }
 
-  function renderOrders(targetId, orderRole) {
-    const orders = api.getOrders(orderRole);
+  // ============================================================================
+  // [FEATURE: VNPAY SANDBOX CHECKOUT]
+  // [TECH-SPEC: Render cọc/toàn bộ/số dư; chỉ Backend xác nhận thanh toán.]
+  // [FILES-SYNC: frontend/buyer-dashboard.html, frontend/js/businessRules/paymentRules.js, frontend/js/paymentModal.js, backend/src/routes/payments.js (đích)]
+  // ============================================================================
+  async function renderOrders(targetId, orderRole) {
+    const orders = await api.getOrders(orderRole);
     $(targetId).innerHTML = orders.map(order => {
+      const items = Array.isArray(order.items) ? order.items : [];
+      const products = items.map(item => store.getProduct(item.productId));
+      const productName = order.productName || items.map((item, index) =>
+        item.productName || products[index]?.name || item.productId
+      ).filter(Boolean).join(' + ') || 'Đơn hàng bao bì';
+      const dimensionCandidates = [
+        order.dimensions,
+        ...items.map(item => item.config?.dimensions || item.dimensions)
+      ];
+      const orderDimensions = dimensionCandidates.find(value => {
+        const values = Array.isArray(value)
+          ? value
+          : value && [value.length, value.width, value.height];
+        return values?.some(size => Number(size) > 0);
+      });
+      const orderMaterial = order.material || [...new Set(items.map(item =>
+        item.config?.material || item.material
+      ).filter(Boolean))].join(', ');
+      const savedQuantity = Number(order.quantity);
+      const orderQuantity = Number.isFinite(savedQuantity) && savedQuantity > 0
+        ? savedQuantity
+        : items.reduce((total, item) => total + (Number(item.quantity) || 0), 0);
       const currentIndex = api.orderStatuses.indexOf(order.status);
       const orderTotal = order.totalAmount ?? order.total;
+      const commissionBase = Math.max(0, Math.round(
+        Number(order.subtotal ?? orderTotal) - Number(order.discountAmount || 0)
+      ));
+      const demoSplit = orderRole === 'supplier' && order.workshopId
+        ? commissionRules.calculateDemoSplit(Number(orderTotal), commissionBase)
+        : null;
+      const canPayInitial = ['Accepted', 'AwaitingPayment'].includes(order.status)
+        && !['paid', 'deposited'].includes(order.paymentStatus);
+      const canPayBalance = orderRole === 'buyer'
+        && order.paymentStatus === 'deposited'
+        && order.status === 'FILE_REVIEW';
+      const pendingPayment = orderRole === 'buyer'
+        ? order.pendingPayment || window.EPackMockDb.getPendingPaymentForOrder?.(order.id)
+        : null;
+      const canCancel = orderRole === 'buyer'
+        && ['Accepted', 'AwaitingPayment'].includes(order.status)
+        && !['paid', 'deposited'].includes(String(order.paymentStatus || '').toLowerCase())
+        && pendingPayment?.status !== 'pending';
+      let paymentActions = '';
+      if (orderRole === 'buyer' && pendingPayment?.status === 'pending') {
+        paymentActions = `<div class="pending-payment-box" role="status"><div><strong>Giao dịch đang chờ thanh toán</strong><p class="muted small">Số tiền: ${money(pendingPayment.amount)} · Mã: ${ui.escape(pendingPayment.transactionRef)}</p></div><button type="button" class="btn btn-primary btn-small" data-resume-payment="${ui.escape(pendingPayment.transactionRef)}" data-payment-amount="${Number(pendingPayment.amount)}" data-payment-type="${ui.escape(pendingPayment.paymentType)}">Tiếp tục thanh toán</button></div>`;
+      } else if (orderRole === 'buyer' && canPayInitial) {
+        paymentActions = `<div class="order-payment-actions"><button type="button" class="btn btn-outline btn-small" data-order-payment="${ui.escape(order.id)}" data-payment-type="deposit">Đặt cọc 50%</button><button type="button" class="btn btn-primary btn-small" data-order-payment="${ui.escape(order.id)}" data-payment-type="full">Thanh toán toàn bộ</button></div><p class="muted small">Thanh toán thành công sẽ chuyển đơn sang chờ duyệt file in.</p>`;
+      } else if (canPayBalance) {
+        paymentActions = `<p class="badge">Đã thanh toán 50% tiền cọc</p><button type="button" class="btn btn-primary btn-small" data-order-payment="${ui.escape(order.id)}" data-payment-type="full">Thanh toán số dư ${money(Number(orderTotal) - Number(order.depositAmount))}</button>`;
+      } else if (orderRole === 'buyer' && order.paymentStatus === 'paid') {
+        paymentActions = '<p class="badge">Đã thanh toán đầy đủ</p>';
+      }
+      const cancelAction = canCancel
+        ? `<button type="button" class="btn btn-cancel-order btn-small" data-cancel-order="${ui.escape(order.id)}">Hủy đơn hàng</button>`
+        : orderRole === 'buyer' && pendingPayment?.status === 'pending'
+          ? '<p class="muted small">Hãy hủy giao dịch tại VNPay trước khi hủy đơn hàng.</p>'
+          : '';
       return `<article class="dashboard-card">
-        <div class="dashboard-card-head"><div><span class="muted small">${ui.escape(order.id)} · ${ui.escape(String(order.createdAt || '').slice(0, 10))}</span><h3>${ui.escape(order.productName)}</h3></div><span class="status" data-status="${ui.escape(order.status)}">${ui.escape(api.statusLabels[order.status] || order.status)}</span></div>
-        <div class="spec-chips"><span>${ui.escape(dimensions(order.dimensions))}</span><span>${ui.escape(order.material || '')}</span><span>${Number(order.quantity).toLocaleString('vi-VN')} sản phẩm</span><strong>${money(orderTotal)}</strong></div>
+        <div class="dashboard-card-head"><div><span class="muted small">${ui.escape(order.id)} · ${ui.escape(String(order.createdAt || '').slice(0, 10))}</span><h3>${ui.escape(productName)}</h3></div><span class="status" data-status="${ui.escape(order.status)}">${ui.escape(api.statusLabels[order.status] || order.status)}</span></div>
+        <div class="spec-chips"><span>${ui.escape(orderDimensions ? dimensions(orderDimensions) : 'Chưa cập nhật kích thước')}</span><span>${ui.escape(orderMaterial || 'Chưa cập nhật chất liệu')}</span><span>${orderQuantity.toLocaleString('vi-VN')} sản phẩm</span><strong>${money(orderTotal)}</strong></div>
+        ${demoSplit ? `<div class="demo-commission-breakdown"><strong>Phân bổ mẫu (không phải payout thật)</strong><span>Giá hàng sau giảm, chưa tính vận chuyển: ${money(demoSplit.commissionableAmount)}</span><span>Phí sàn E-PACK (${Math.round(demoSplit.commissionRate * 100)}%): ${money(demoSplit.commissionAmount)}</span><strong>Xưởng dự kiến nhận (đã gồm vận chuyển): ${money(demoSplit.supplierAmount)}</strong></div>` : ''}
         <p class="muted small">${orderRole === 'supplier' ? `Khách hàng: ${ui.escape(order.buyerName)}` : `Xưởng: ${ui.escape(order.supplierName)}`}</p>
         ${currentIndex >= 0 ? `<ol class="order-stepper">${api.orderStatuses.map((status, index) => `<li class="${index < currentIndex ? 'is-complete' : ''} ${index === currentIndex ? 'is-current' : ''}"><span>${index + 1}</span><small>${ui.escape(api.statusLabels[status])}</small></li>`).join('')}</ol>` : ''}
-        ${orderRole === 'buyer' && order.status === 'Accepted' && !['paid', 'deposited'].includes(order.paymentStatus) ? `<div class="order-payment-actions"><label class="field"><span>Cổng thanh toán</span><select data-payment-provider aria-label="Cổng thanh toán cho đơn ${ui.escape(order.id)}"><option value="MOMO">MoMo Business</option><option value="VNPAY">VNPay QR</option></select></label><button type="button" class="btn btn-outline btn-small" data-order-payment="${ui.escape(order.id)}" data-payment-type="deposit">Đặt cọc 50%</button><button type="button" class="btn btn-primary btn-small" data-order-payment="${ui.escape(order.id)}" data-payment-type="full">Thanh toán ngay</button></div><p class="muted small">Thanh toán thành công sẽ chuyển đơn sang chờ duyệt file in.</p>` : orderRole === 'buyer' && order.paymentStatus === 'deposited' ? '<p class="badge">Đã thanh toán 50% tiền cọc</p>' : orderRole === 'buyer' && order.paymentStatus === 'paid' ? '<p class="badge">Đã thanh toán đầy đủ</p>' : ''}
+        ${paymentActions}
+        ${cancelAction}
         ${orderRole === 'supplier' && order.status === 'FILE_REVIEW' ? (order.artworkFileName ? `<button type="button" class="btn btn-primary btn-small" data-approve-artwork="${ui.escape(order.id)}">Duyệt file đạt chuẩn → Sản xuất</button>` : '<p class="muted small">Đơn chưa đính kèm artwork, chưa thể duyệt file.</p>') : ''}
         ${orderRole === 'supplier' && currentIndex >= 1 && currentIndex < api.orderStatuses.length - 1 ? `<button type="button" class="btn btn-outline btn-small" data-update-order="${ui.escape(order.id)}" data-next-status="${ui.escape(api.orderStatuses[currentIndex + 1])}">Cập nhật tiến độ → ${ui.escape(api.statusLabels[api.orderStatuses[currentIndex + 1]])}</button>` : ''}
       </article>`;
     }).join('') || '<div class="empty-state">Chưa có đơn hàng nào.</div>';
   }
 
-  function renderDesigns() {
-    const savedDesigns = store.getDesigns();
+  async function renderDesigns() {
+    const savedDesigns = await api.getSavedDesigns();
     const samples = [
       { productId: 'box-1', name: 'Hộp cà phê rang xay', config: { dimensions: [120, 80, 45], material: 'Ivory', quantity: 1000 } },
       { productId: 'bag-3', name: 'Túi giấy Cà Phê Mộc', config: { dimensions: [180, 80, 240], material: 'Kraft', quantity: 2000 } },
@@ -109,6 +179,11 @@
     }).join('');
   }
 
+  // ============================================================================
+  // [FEATURE: CHỨC NĂNG DASHBOARD XƯỞNG ĐỐI TÁC]
+  // [TECH-SPEC: Render RFQ đã lọc; xưởng gửi bid, lưu portfolio và chỉ cập nhật order thuộc workshop của mình.]
+  // [FILES-SYNC: frontend/supplier-dashboard.html, frontend/js/apiService.js, frontend/js/uploadService.js, backend/src/routes/rfqs.js (đích)]
+  // ============================================================================
   async function renderSupplierRfqs() {
     const rfqs = await api.getOpenRfqsForSupplier();
     $('supplierRfqCount').textContent = `${rfqs.length} yêu cầu phù hợp`;
@@ -147,10 +222,48 @@
     }
   }
 
+  let supplierProducts = [];
+
+  async function renderSupplierPaymentInfo() {
+    const form = $('supplierPaymentForm');
+    const paymentInfo = await api.getSupplierPaymentInfo();
+    ['bankName', 'accountHolder', 'accountNumber', 'branch'].forEach(key => {
+      form.elements[key].value = paymentInfo[key] || '';
+    });
+  }
+
+  async function renderSupplierProducts() {
+    const result = await api.getSupplierProducts();
+    const form = $('supplierProductForm');
+    const categorySelect = form.elements.categorySlug;
+    const selectedCategory = categorySelect.value;
+    categorySelect.innerHTML = result.categories.map(category =>
+      `<option value="${ui.escape(category.slug)}">${ui.escape(category.name)}</option>`
+    ).join('');
+    if (result.categories.some(category => category.slug === selectedCategory)) {
+      categorySelect.value = selectedCategory;
+    }
+    supplierProducts = result.products;
+    $('supplierProductList').innerHTML = supplierProducts.map(product => `
+      <article class="dashboard-card supplier-product-card">
+        <div class="dashboard-card-head">
+          <div><span class="muted small">Mã giới thiệu ${ui.escape(product.productCode)} · Xưởng #${ui.escape(product.supplierId)}</span><h3>${ui.escape(product.name)}</h3></div>
+          <span class="status" data-status="${product.isActive ? 'active' : 'inactive'}">${product.isActive ? 'Đang giới thiệu' : 'Đã ẩn'}</span>
+        </div>
+        <div class="spec-chips"><span>${ui.escape(product.categoryName)}</span><span>${ui.escape(product.material || 'Chưa khai báo chất liệu')}</span><span>${ui.escape(product.dimensions.join(' × '))} mm</span><span>Tối thiểu ${Number(product.minOrderQty).toLocaleString('vi-VN')} sp</span></div>
+        ${product.description ? `<p class="muted small">${ui.escape(product.description)}</p>` : ''}
+        <div class="supplier-product-actions">
+          <button type="button" class="btn btn-outline btn-small" data-edit-workshop-product="${ui.escape(product.id)}">Chỉnh sửa</button>
+          <button type="button" class="btn btn-outline btn-small" data-toggle-workshop-product="${ui.escape(product.id)}" data-next-active="${String(!product.isActive)}">${product.isActive ? 'Ẩn sản phẩm' : 'Giới thiệu lại'}</button>
+        </div>
+      </article>
+    `).join('') || '<div class="empty-state">Xưởng chưa có sản phẩm giới thiệu. Hãy thêm sản phẩm đầu tiên.</div>';
+  }
+
   if (role === 'buyer') {
-    void renderBuyerRfqs();
-    renderOrders('buyerOrderList', 'buyer');
-    renderDesigns();
+    void renderBuyerRfqs().catch(error=>ui.toast(error.message,true));
+    void renderOrders('buyerOrderList', 'buyer').catch(error=>ui.toast(error.message,true));
+    void renderDesigns().catch(error=>ui.toast(error.message,true));
     $('closeWorkshopPortfolio').addEventListener('click', () => $('workshopPortfolioDialog').close());
     $('buyerRfqList').addEventListener('click', async event => {
       const button = event.target.closest('[data-view-workshop]');
@@ -164,18 +277,55 @@
         const content = $('workshopPortfolioContent');
         const url = safePortfolioUrl(workshop.portfolioFileUrl);
         const mockAssetUrl = String(workshop.portfolioFileUrl || '').startsWith('mock-asset:') ? workshop.portfolioFileUrl : '';
+        const supplierProducts = Array.isArray(workshop.products) ? workshop.products : [];
+        const paymentInfo = workshop.paymentInfo;
         const portfolioLink = url
           ? `<a class="btn btn-outline btn-small" href="${ui.escape(url)}" target="_blank" rel="noopener noreferrer">📄 Xem hồ sơ xưởng</a>`
           : mockAssetUrl
             ? `<button class="btn btn-outline btn-small" type="button" data-open-portfolio-asset="${ui.escape(mockAssetUrl)}">📄 Xem hồ sơ xưởng</button>`
             : '<span class="muted small">Xưởng chưa tải hồ sơ năng lực.</span>';
-        content.innerHTML = `<p><strong>${ui.escape(bid.supplierName)}</strong></p><p>${ui.escape(workshop.shortDescription || 'Xưởng chưa cập nhật mô tả ngắn.')}</p><dl><dt>Dòng sản phẩm</dt><dd>${ui.escape((workshop.supportedCategories || []).join(', ') || 'Chưa cập nhật')}</dd><dt>Công suất tháng</dt><dd>${Number(workshop.monthlyCapacity || 0).toLocaleString('vi-VN')} sản phẩm</dd><dt>Máy móc</dt><dd>${ui.escape(workshop.machines || 'Chưa cập nhật')}</dd></dl><p>${portfolioLink}</p>`;
+        const productsMarkup = supplierProducts.length
+          ? `<section class="workshop-public-products"><h3>Sản phẩm xưởng giới thiệu</h3>${supplierProducts.map(product => `<article><strong>${ui.escape(product.name)}</strong><span class="muted small">${ui.escape(product.productCode)} · ${ui.escape(product.categoryName)} · Tối thiểu ${Number(product.minOrderQty).toLocaleString('vi-VN')} sp</span></article>`).join('')}</section>`
+          : '';
+        const paymentInfoMarkup = paymentInfo
+          ? `<p class="workshop-public-payment"><strong>Thông tin thanh toán:</strong> ${ui.escape(paymentInfo.bankName)} · Chủ tài khoản ${ui.escape(paymentInfo.accountHolder)}</p>`
+          : '';
+        content.innerHTML = `<p><strong>${ui.escape(bid.supplierName)}</strong></p><p>${ui.escape(workshop.shortDescription || 'Xưởng chưa cập nhật mô tả ngắn.')}</p><dl><dt>Dòng sản phẩm</dt><dd>${ui.escape((workshop.supportedCategories || []).join(', ') || 'Chưa cập nhật')}</dd><dt>Công suất tháng</dt><dd>${Number(workshop.monthlyCapacity || 0).toLocaleString('vi-VN')} sản phẩm</dd><dt>Máy móc</dt><dd>${ui.escape(workshop.machines || 'Chưa cập nhật')}</dd></dl><p>${portfolioLink}</p>${productsMarkup}${paymentInfoMarkup}`;
         $('workshopPortfolioDialog').showModal();
       } catch (error) {
         ui.toast(error.message, true);
       }
     });
     $('buyerOrderList').addEventListener('click', async event => {
+      const cancelButton = event.target.closest('[data-cancel-order]');
+      if (!cancelButton) return;
+      if (!window.confirm('Bạn có chắc muốn hủy hoàn toàn đơn hàng này? Giao dịch thanh toán đang chờ (nếu có) cũng sẽ bị hủy và không thể khôi phục.')) return;
+      cancelButton.disabled = true;
+      try {
+        const order = await api.cancelOrder(cancelButton.dataset.cancelOrder);
+        await renderOrders('buyerOrderList', 'buyer');
+        ui.toast(`Đơn hàng ${order.id} đã được hủy.`);
+      } catch (error) {
+        cancelButton.disabled = false;
+        ui.toast(error.message, true);
+      }
+    });
+    $('buyerOrderList').addEventListener('click', async event => {
+      const resumeButton = event.target.closest('[data-resume-payment]');
+      if (resumeButton) {
+        try {
+          await paymentRules.resumePendingPayment({
+            transactionRef: resumeButton.dataset.resumePayment,
+            amount: Number(resumeButton.dataset.paymentAmount),
+            paymentType: resumeButton.dataset.paymentType,
+            status: 'pending'
+          });
+          void renderOrders('buyerOrderList', 'buyer').catch(error=>ui.toast(error.message,true));
+        } catch (error) {
+          ui.toast(error.message, true);
+        }
+        return;
+      }
       const button = event.target.closest('[data-order-payment]');
       if (!button) return;
       const order = api.getOrderById(button.dataset.orderPayment) || store.getOrderById(button.dataset.orderPayment);
@@ -183,22 +333,21 @@
         ui.toast('Không tìm thấy đơn hàng cần thanh toán.', true);
         return;
       }
-      const provider = button.closest('.dashboard-card').querySelector('[data-payment-provider]').value;
       try {
-        const request = await paymentRules.createPaymentRequest(order, provider, button.dataset.paymentType);
+      const request = await paymentRules.createPaymentRequest(order, button.dataset.paymentType);
         await paymentRules.initiatePaymentGateway(request);
-        renderOrders('buyerOrderList', 'buyer');
+        void renderOrders('buyerOrderList', 'buyer').catch(error=>ui.toast(error.message,true));
       } catch (error) {
         ui.toast(error.message, true);
       }
     });
-    $('buyerRfqList').addEventListener('click', event => {
+    $('buyerRfqList').addEventListener('click', async event => {
       const button = event.target.closest('[data-accept-bid]');
       if (!button) return;
       try {
-        const order = api.acceptBid(button.dataset.rfqId, button.dataset.acceptBid);
-        void renderBuyerRfqs();
-        renderOrders('buyerOrderList', 'buyer');
+        const order = await api.acceptBid(button.dataset.rfqId, button.dataset.acceptBid);
+        void renderBuyerRfqs().catch(error=>ui.toast(error.message,true));
+        void renderOrders('buyerOrderList', 'buyer').catch(error=>ui.toast(error.message,true));
         ui.toast(`Đã chốt xưởng. Đơn hàng ${order.id} đã được tạo.`);
       } catch (error) {
         ui.toast(error.message, true);
@@ -207,8 +356,10 @@
   } else {
     const dialog = $('bidDialog');
     const form = $('bidForm');
-    void renderSupplierRfqs();
-    renderOrders('supplierOrderList', 'supplier');
+    void renderSupplierRfqs().catch(error=>ui.toast(error.message,true));
+    void renderOrders('supplierOrderList', 'supplier').catch(error=>ui.toast(error.message,true));
+    void renderSupplierPaymentInfo().catch(error=>ui.toast(error.message,true));
+    void renderSupplierProducts().catch(error=>ui.toast(error.message,true));
     renderSupplierProfile();
     $('supplierRfqList').addEventListener('click', async event => {
       const button = event.target.closest('[data-open-bid]');
@@ -220,31 +371,31 @@
       dialog.showModal();
     });
     $('closeBidDialog').addEventListener('click', () => dialog.close());
-    form.addEventListener('submit', event => {
+    form.addEventListener('submit', async event => {
       event.preventDefault();
       const values = Object.fromEntries(new FormData(form).entries());
       try {
-        api.submitBid(values.rfqId, values);
+        await api.submitBid(values.rfqId, values);
         dialog.close();
         form.reset();
-        void renderSupplierRfqs();
+        void renderSupplierRfqs().catch(error=>ui.toast(error.message,true));
         ui.toast('Báo giá đã được gửi đến khách hàng.');
       } catch (error) {
         ui.toast(error.message, true);
       }
     });
-    $('supplierOrderList').addEventListener('click', event => {
+    $('supplierOrderList').addEventListener('click', async event => {
       const approveButton = event.target.closest('[data-approve-artwork]');
       if (approveButton) {
         try {
           const order = api.getOrderById(approveButton.dataset.approveArtwork);
           if (!order) throw new Error('Không tìm thấy đơn hàng thuộc xưởng này.');
-          api.approveOrderArtwork(order.id, {
+          await api.approveOrderArtwork(order.id, {
             name: order.artworkFileName,
             colorMode: 'CMYK',
             bleedMm: 3
           });
-          renderOrders('supplierOrderList', 'supplier');
+          await renderOrders('supplierOrderList', 'supplier');
           ui.toast('File đạt kiểm tra mô phỏng; đơn hàng đã chuyển sang sản xuất.');
         } catch (error) {
           ui.toast(error.message, true);
@@ -254,8 +405,8 @@
       const button = event.target.closest('[data-update-order]');
       if (!button) return;
       try {
-        api.updateOrderStatus(button.dataset.updateOrder, button.dataset.nextStatus);
-        renderOrders('supplierOrderList', 'supplier');
+        await api.updateOrderStatus(button.dataset.updateOrder, button.dataset.nextStatus);
+        await renderOrders('supplierOrderList', 'supplier');
         ui.toast('Đã cập nhật tiến độ đơn hàng.');
       } catch (error) {
         ui.toast(error.message, true);
@@ -297,54 +448,115 @@
         ui.toast(error.message, true);
       }
     });
+    $('supplierPaymentForm').addEventListener('submit', async event => {
+      event.preventDefault();
+      const values = Object.fromEntries(new FormData(event.currentTarget).entries());
+      try {
+        await api.saveSupplierPaymentInfo(values);
+        $('supplierPaymentSaved').hidden = false;
+        ui.toast('Thông tin thanh toán đã được lưu.');
+      } catch (error) {
+        ui.toast(error.message, true);
+      }
+    });
+    $('supplierProductForm').addEventListener('reset', () => {
+      $('supplierProductForm').elements.productId.value = '';
+      $('supplierProductSubmit').textContent = 'Thêm sản phẩm';
+      $('supplierProductReset').hidden = true;
+    });
+    $('supplierProductForm').addEventListener('submit', async event => {
+      event.preventDefault();
+      const form = event.currentTarget;
+      const values = Object.fromEntries(new FormData(form).entries());
+      const product = {
+        name: values.name,
+        categorySlug: values.categorySlug,
+        material: values.material,
+        dimensions: String(values.dimensions || '').split(/[×,]/).map(value => Number(value.trim())),
+        minOrderQty: Number(values.minOrderQty),
+        description: values.description,
+        isActive: form.elements.isActive.checked
+      };
+      try {
+        if (values.productId) await api.updateSupplierProduct(values.productId, product);
+        else await api.createSupplierProduct(product);
+        form.reset();
+        await renderSupplierProducts();
+        ui.toast(values.productId ? 'Đã cập nhật sản phẩm của xưởng.' : 'Đã thêm sản phẩm của xưởng.');
+      } catch (error) {
+        ui.toast(error.message, true);
+      }
+    });
+    $('supplierProductList').addEventListener('click', async event => {
+      const editButton = event.target.closest('[data-edit-workshop-product]');
+      if (editButton) {
+        const product = supplierProducts.find(item => String(item.id) === editButton.dataset.editWorkshopProduct);
+        if (!product) {
+          ui.toast('Không tìm thấy sản phẩm của xưởng.', true);
+          return;
+        }
+        const form = $('supplierProductForm');
+        form.elements.productId.value = product.id;
+        form.elements.name.value = product.name;
+        form.elements.categorySlug.value = product.categorySlug;
+        form.elements.material.value = product.material;
+        form.elements.dimensions.value = product.dimensions.join(', ');
+        form.elements.minOrderQty.value = product.minOrderQty;
+        form.elements.description.value = product.description;
+        form.elements.isActive.checked = product.isActive;
+        $('supplierProductSubmit').textContent = 'Lưu thay đổi';
+        $('supplierProductReset').hidden = false;
+        form.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        return;
+      }
+      const toggleButton = event.target.closest('[data-toggle-workshop-product]');
+      if (!toggleButton) return;
+      const product = supplierProducts.find(item => String(item.id) === toggleButton.dataset.toggleWorkshopProduct);
+      if (!product) {
+        ui.toast('Không tìm thấy sản phẩm của xưởng.', true);
+        return;
+      }
+      try {
+        await api.updateSupplierProduct(product.id, { ...product, isActive: toggleButton.dataset.nextActive === 'true' });
+        await renderSupplierProducts();
+        ui.toast(toggleButton.dataset.nextActive === 'true' ? 'Sản phẩm đã được giới thiệu lại.' : 'Sản phẩm đã được ẩn.');
+      } catch (error) {
+        ui.toast(error.message, true);
+      }
+    });
   }
 
   window.addEventListener('epack:store-change', event => {
     if (!event.detail || event.detail.key !== 'workflow') return;
     if (role === 'buyer') {
       void renderBuyerRfqs();
-      renderOrders('buyerOrderList', 'buyer');
+      void renderOrders('buyerOrderList', 'buyer').catch(error=>ui.toast(error.message,true));
     } else {
-      void renderSupplierRfqs();
-      renderOrders('supplierOrderList', 'supplier');
+      void renderSupplierRfqs().catch(error=>ui.toast(error.message,true));
+      void renderOrders('supplierOrderList', 'supplier').catch(error=>ui.toast(error.message,true));
       renderSupplierProfile();
     }
   });
 
   if (role === 'buyer') {
     const callbackUrl = new URL(window.location.href);
-    const transactionRef = callbackUrl.searchParams.get('transactionRef') || callbackUrl.searchParams.get('vnp_TxnRef');
-    if (transactionRef) {
-      const vnpResponseCode = callbackUrl.searchParams.get('vnp_ResponseCode');
-      const rawAmount = callbackUrl.searchParams.get('amount') || callbackUrl.searchParams.get('vnp_Amount');
-      const rawResultCode = callbackUrl.searchParams.get('resultCode');
-      const rawParameters = Object.fromEntries(callbackUrl.searchParams.entries());
-      const callbackPayload = {
-        ...rawParameters,
-        transactionRef,
-        provider: vnpResponseCode !== null ? 'VNPAY' : 'MOMO',
-        amount: callbackUrl.searchParams.has('amount') ? Number(rawAmount) : Number(rawAmount) / 100,
-        signature: callbackUrl.searchParams.get('signature') || callbackUrl.searchParams.get('vnp_SecureHash') || '',
-        rawParameters,
-        ...(vnpResponseCode !== null
-          ? { vnp_ResponseCode }
-          : { resultCode: rawResultCode === null ? null : Number(rawResultCode) })
-      };
-      ['transactionRef', 'vnp_TxnRef', 'amount', 'vnp_Amount', 'resultCode', 'vnp_ResponseCode', 'vnp_TransactionNo', 'vnp_SecureHash']
-        .forEach(key => callbackUrl.searchParams.delete(key));
+    const vnpayParams = Object.fromEntries(
+      [...callbackUrl.searchParams.entries()].filter(([key]) => key.startsWith('vnp_'))
+    );
+    if (vnpayParams.vnp_TxnRef) {
+      Object.keys(vnpayParams).forEach(key => callbackUrl.searchParams.delete(key));
       window.history.replaceState({}, '', callbackUrl);
-      void paymentRules.handlePaymentCallback(callbackPayload)
+      void paymentRules.verifyVnpayReturn(vnpayParams)
         .then(result => {
-          renderOrders('buyerOrderList', 'buyer');
+          void renderOrders('buyerOrderList', 'buyer').catch(error=>ui.toast(error.message,true));
           ui.toast(result.message, !result.isSuccess);
         })
         .catch(error => ui.toast(error.message, true));
     }
-  }
-
-  if (role === 'buyer') {
-    void paymentRules.getDefaultProvider().then(provider => {
-      document.querySelectorAll('[data-payment-provider]').forEach(select => { select.value = provider; });
-    });
+    if (callbackUrl.searchParams.get('payment') === 'cancelled') {
+      callbackUrl.searchParams.delete('payment');
+      window.history.replaceState({}, '', callbackUrl);
+      ui.toast('Bạn đã hủy thanh toán. Có thể thử lại từ đơn hàng.');
+    }
   }
 })();

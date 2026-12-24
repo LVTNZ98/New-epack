@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&subset=vietnamese&display=swap" rel="stylesheet">
-  <script src="js/businessRules/authRules.js"></script><script src="js/businessRules/pricingRules.js"></script><script src="js/businessRules/rfqOrderRules.js"></script><script src="js/businessRules/matchingRules.js"></script><script src="js/businessRules/index.js"></script><script src="js/mockDb.js"></script>
+  <script src="js/businessRules/authRules.js"></script><script src="js/businessRules/pricingRules.js"></script><script src="js/businessRules/rfqOrderRules.js"></script><script src="js/businessRules/matchingRules.js"></script><script src="js/businessRules/index.js"></script><script src="js/mockDb.js?v=20261222.1"></script><script src="js/apiService.js?v=20261222.1"></script>
   <script>
     if(window.EPackMockDb.getSession()?.role!=='Admin'){
       window.EPackMockDb.setReturnTo('admin-dashboard.html');
@@ -115,6 +115,14 @@
     .member-actions button{min-height:29px;border:1px solid var(--color-border);border-radius:6px;background:#fff;padding:4px 8px;color:var(--color-primary);font-size:9px;font-weight:600}
     .member-actions button[data-delete-member]{border-color:#fecaca;color:var(--color-error)}
     .member-password{font-family:ui-monospace,Consolas,monospace}
+    .system-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+    .system-card{padding:18px;border:1px solid var(--color-border);border-radius:9px;background:#fff}
+    .system-card h3{margin:0 0 6px;font-size:15px}
+    .system-card p{color:#7b8490;font-size:11px}
+    .system-card textarea{display:block;width:100%;min-height:220px;resize:vertical;border:1px solid var(--color-border);border-radius:7px;padding:10px;color:var(--color-text-main);font:12px/1.6 var(--font-family-base)}
+    .system-card input{display:block;width:100%;min-height:36px;margin:4px 0 10px;border:1px solid var(--color-border);border-radius:7px;padding:8px;color:var(--color-text-main);font:12px var(--font-family-base)}
+    .system-card .button{margin-top:10px}
+    .system-status{min-height:16px;color:#7b8490;font-size:10px}
     .site-footer{position:relative;z-index:0;margin-top:64px;background:var(--color-primary);padding:48px 0 0;color:#fff}
     .footer-wrap{width:min(1440px,calc(100% - 48px));margin:auto}
     .footer-grid{display:grid;grid-template-columns:1.35fr 1fr 1fr 1.25fr;gap:30px;padding-bottom:34px}
@@ -141,7 +149,7 @@
     .footer-bottom a{color:inherit;transition:color .16s}
     .notice{position:fixed;right:20px;bottom:20px;z-index:5;max-width:360px;border-radius:9px;background:var(--color-primary);padding:12px 16px;color:#fff;font-size:11px;box-shadow:0 8px 25px #0002}
     @media(max-width:1120px){.topbar-inner{flex-wrap:wrap;gap:12px;padding:12px 0}.nav-tabs{order:3;width:100%;overflow:auto;min-height:42px}.nav-tools{margin-left:auto}.kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
-    @media(max-width:760px){.topbar-inner,.main,.footer-wrap{width:calc(100% - 30px)}.page-heading{align-items:flex-start;flex-direction:column}.heading-actions{width:100%;flex-wrap:wrap}.middle-grid{grid-template-columns:1fr}.chart{gap:5px;height:175px}.chart-bar-wrap{height:130px}.rfq-table td,.rfq-table th{padding-inline:5px}.footer-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:26px 18px}.footer-bottom{align-items:flex-start;flex-direction:column;justify-content:center;padding:13px 0}}
+    @media(max-width:760px){.topbar-inner,.main,.footer-wrap{width:calc(100% - 30px)}.page-heading{align-items:flex-start;flex-direction:column}.heading-actions{width:100%;flex-wrap:wrap}.middle-grid,.system-grid{grid-template-columns:1fr}.chart{gap:5px;height:175px}.chart-bar-wrap{height:130px}.rfq-table td,.rfq-table th{padding-inline:5px}.footer-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:26px 18px}.footer-bottom{align-items:flex-start;flex-direction:column;justify-content:center;padding:13px 0}}
     @media(max-width:480px){.kpi-grid{grid-template-columns:1fr 1fr;gap:9px}.kpi{padding:13px}.kpi-value{font-size:16px}.kpi-product{font-size:13px}.nav-tools{width:100%}.quick-search{flex:1;min-width:0}.account{font-size:9px}.main{padding-top:23px}h1{font-size:26px}.date-filter,.heading-actions .button{flex:1}.panel{padding:13px}.chart{gap:3px}.chart-month{font-size:8px}.chart-bar{width:70%}.panel-head{gap:6px}.year-total strong{font-size:12px}.footer-wrap{width:calc(100% - 30px)}.footer-grid{grid-template-columns:1fr;gap:24px}.footer-column{max-width:340px}.footer-bottom nav{flex-wrap:wrap}}
   </style>
 </head>
@@ -156,13 +164,19 @@
         <a href="supplier-dashboard.html">Quản lý xưởng in</a>
         <a href="buyer-dashboard.html">Khách hàng B2B</a>
         <a href="#members">Thành viên &amp; Nhà cung ứng</a>
+        <a href="#system">Hệ thống</a>
       </nav>
       <div class="nav-tools">
         <input class="quick-search" id="quickSearch" type="search" placeholder="Tìm mã đơn, khách hàng..." aria-label="Tìm mã đơn hoặc khách hàng">
-        <a class="account" href="admin.html">QT Quản trị Xưởng #01 ▾</a>
+        <span class="account">Quản trị viên</span>
       </div>
     </div>
   </header>
+  <!-- ============================================================================
+  [FEATURE: CHỨC NĂNG QUẢN TRỊ ADMIN]
+  [TECH-SPEC: KPI/đơn/RFQ và tối đa 8 thành viên active; reset/vô hiệu hóa giữ lịch sử user trong Sandbox.]
+  [FILES-SYNC: frontend/admin-dashboard.html, frontend/js/apiService.js, frontend/js/businessRules/authRules.js, frontend/js/mockDb.js, backend/src/routes/admin.js (đích)]
+  ============================================================================ -->
   <main class="main">
     <section class="page-heading">
       <div><h1>Tổng quan hoạt động sản xuất &amp; kinh doanh</h1><p>Theo dõi doanh thu, yêu cầu báo giá và tiến độ xưởng in.</p></div>
@@ -211,6 +225,52 @@
         <thead><tr><th>ID</th><th>Họ tên / Doanh nghiệp</th><th>Vai trò</th><th>Email</th><th>SĐT</th><th>Mật khẩu hiện tại</th><th>Thao tác</th></tr></thead>
         <tbody id="memberRows"></tbody>
       </table></div>
+    </section>
+    <section class="card panel orders-section" id="system">
+      <div class="panel-head"><div><h2>Hệ thống</h2><p>Quản lý danh mục sản phẩm, ảnh tải lên và nội dung pháp lý trên website.</p></div></div>
+      <div class="system-grid">
+        <form class="system-card" id="merchantPaymentProfileForm">
+          <h3>Tài khoản thu E-PACK (mẫu)</h3>
+          <p>Hồ sơ demo hiển thị tại bước checkout. Đây không phải thông tin cấu hình bí mật hoặc tài khoản quyết toán thật của VNPay.</p>
+          <label for="merchantBusinessName">Đơn vị nhận thanh toán</label>
+          <input id="merchantBusinessName" name="businessName" maxlength="160" required>
+          <label for="merchantRepresentativeName">Người đại diện liên hệ</label>
+          <input id="merchantRepresentativeName" name="representativeName" maxlength="120" required>
+          <label for="merchantContactEmail">Email liên hệ</label>
+          <input id="merchantContactEmail" name="contactEmail" type="email" maxlength="254" required>
+          <label for="merchantContactPhone">Điện thoại / hotline</label>
+          <input id="merchantContactPhone" name="contactPhone" type="tel" maxlength="32" required>
+          <label for="merchantBankName">Ngân hàng mẫu</label>
+          <input id="merchantBankName" name="bankName" maxlength="120" required>
+          <label for="merchantAccountHolder">Chủ tài khoản mẫu</label>
+          <input id="merchantAccountHolder" name="accountHolder" maxlength="120" required>
+          <label for="merchantAccountNumber">Số tài khoản demo</label>
+          <input id="merchantAccountNumber" name="accountNumber" inputmode="numeric" maxlength="32" required>
+          <p class="system-status" id="merchantPaymentProfileStatus" aria-live="polite"></p>
+          <button class="button button-primary" type="submit">Lưu hồ sơ E-PACK mẫu</button>
+        </form>
+        <article class="system-card">
+          <h3>Sản phẩm &amp; hình ảnh</h3>
+          <p>Thêm/sửa sản phẩm, tải nhiều ảnh, chọn ảnh chính và sắp xếp ảnh.</p>
+          <a class="button button-primary" href="admin.html#products">Mở quản lý sản phẩm &amp; ảnh →</a>
+        </article>
+        <form class="system-card" data-site-content-form="privacy-policy">
+          <h3>Chính sách bảo mật</h3>
+          <p>Sửa nội dung hiển thị công khai tại trang Chính sách bảo mật. Nội dung được lưu dưới dạng văn bản thuần.</p>
+          <label for="privacyPolicyContent">Nội dung chính sách</label>
+          <textarea id="privacyPolicyContent" name="content" maxlength="50000" required></textarea>
+          <p class="system-status" id="privacyPolicyStatus" aria-live="polite"></p>
+          <button class="button button-primary" type="submit">Lưu chính sách</button>
+        </form>
+        <form class="system-card" data-site-content-form="terms-of-service">
+          <h3>Điều khoản dịch vụ</h3>
+          <p>Sửa nội dung hiển thị công khai tại trang Điều khoản dịch vụ. Nội dung được lưu dưới dạng văn bản thuần.</p>
+          <label for="termsOfServiceContent">Nội dung điều khoản</label>
+          <textarea id="termsOfServiceContent" name="content" maxlength="50000" required></textarea>
+          <p class="system-status" id="termsOfServiceStatus" aria-live="polite"></p>
+          <button class="button button-primary" type="submit">Lưu điều khoản</button>
+        </form>
+      </div>
     </section>
   </main>
   <footer class="site-footer">
@@ -261,7 +321,6 @@
   </footer>
   <div id="noticeRegion" aria-live="polite"></div>
   <script src="js/store.js"></script>
-  <script src="js/apiService.js"></script>
   <script>
     document.addEventListener('submit',event=>{
       const form=event.target.closest('#newsletterForm');
@@ -273,11 +332,19 @@
     (function(){
       if(window.EPackMockDb.getSession()?.role!=='Admin')return;
       const api=window.EPackApiService;
-      const users=window.EPackMockDb;
-      const auth=window.EPackBusinessRules.auth;
       const $=id=>document.getElementById(id);
       const escape=value=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
       const money=value=>`${Math.round(Number(value)||0).toLocaleString('vi-VN')} ₫`;
+      const adminNavLinks=[...document.querySelectorAll('.nav-tabs a')];
+      function updateAdminNav(){
+        const target=location.hash||'#overview';
+        adminNavLinks.forEach(link=>{
+          const current=link.getAttribute('href')===target
+            ||(!location.hash&&link.getAttribute('href')==='admin-dashboard.html');
+          if(current)link.setAttribute('aria-current','page');
+          else link.removeAttribute('aria-current');
+        });
+      }
       const selectedIds=new Set();
       let dashboardData;
       function notify(message,isError=false){
@@ -327,16 +394,94 @@
         $('selectAll').checked=orders.length>0&&orders.every(order=>selectedIds.has(order.id));
         $('selectAll').indeterminate=orders.some(order=>selectedIds.has(order.id))&&!$('selectAll').checked;
       }
-      function renderMembers(){
-        const members=users.getUsers();
-        $('memberCount').textContent=`Số lượng thành viên: ${members.length}`;
-        $('memberRows').innerHTML=members.map(member=>`<tr>
-          <td>${escape(member.id)}</td><td><strong>${escape(member.fullName)}</strong>${member.businessInfo?.strengths?`<span class="subtext">${escape(member.businessInfo.strengths)}</span>`:''}</td>
+      async function renderMembers(){
+        try{
+        const members=await api.getAdminUsers();
+        const activeCount=members.filter(member=>member.status!=='inactive').length;
+        $('memberCount').textContent=`Thành viên đang hoạt động: ${activeCount}/8`;
+        $('memberRows').innerHTML=members.map(member=>{
+          const inactive=member.status==='inactive';
+          return `<tr>
+          <td>${escape(member.id)}</td><td><strong>${escape(member.fullName)}</strong>${inactive?'<span class="subtext">Đã vô hiệu hóa</span>':''}${member.businessInfo?.strengths?`<span class="subtext">${escape(member.businessInfo.strengths)}</span>`:''}</td>
           <td>${member.role==='Supplier'?'Nhà cung ứng':'Cá nhân'}</td><td>${escape(member.email)}</td><td>${escape(member.phone)}</td>
-          <td class="member-password">${escape(member.password)}</td>
-          <td><div class="member-actions"><button type="button" data-reset-member="${escape(member.id)}">🔑 Reset mật khẩu</button><button type="button" data-delete-member="${escape(member.id)}">🗑️ Xóa thành viên</button></div></td>
-        </tr>`).join('')||'<tr><td class="empty-row" colspan="7">Chưa có thành viên đăng ký.</td></tr>';
+          <td class="member-password">••••••••</td>
+          <td><div class="member-actions"><button type="button" data-reset-member="${escape(member.id)}"${inactive?' disabled':''}>🔑 Reset mật khẩu</button><button type="button" data-deactivate-member="${escape(member.id)}"${inactive?' disabled':''}>Vô hiệu hóa</button></div></td>
+        </tr>`;
+        }).join('')||'<tr><td class="empty-row" colspan="7">Chưa có thành viên đăng ký.</td></tr>';
+        }catch(error){notify(error.message,true);}
       }
+      async function renderSiteContent(){
+        const contentByKey={
+          'privacy-policy':{input:$('privacyPolicyContent'),status:$('privacyPolicyStatus')},
+          'terms-of-service':{input:$('termsOfServiceContent'),status:$('termsOfServiceStatus')}
+        };
+        try{
+          const contents=await api.getAdminSiteContent();
+          contents.forEach(content=>{
+            const target=contentByKey[content.key];
+            if(!target)return;
+            target.input.value=content.content;
+            target.status.textContent=`Cập nhật lần cuối: ${content.updatedAt}`;
+          });
+        }catch(error){notify(`Không tải được nội dung hệ thống: ${error.message}`,true);}
+      }
+      async function renderMerchantPaymentProfile(){
+        const form=$('merchantPaymentProfileForm');
+        const fillForm=profile=>Object.entries(profile).forEach(([key,value])=>{
+          if(form.elements.namedItem(key))form.elements.namedItem(key).value=value;
+        });
+        const localProfile=window.EPackMockDb.getMerchantPaymentProfile();
+        fillForm(localProfile);
+        $('merchantPaymentProfileStatus').textContent='Đang dùng hồ sơ demo cục bộ; đang thử tải hồ sơ máy chủ.';
+        try{
+          if(typeof api.getAdminMerchantPaymentProfile!=='function'){
+            throw new Error('API hồ sơ thanh toán chưa được cập nhật. Hãy tải lại trang.');
+          }
+          const profile=await api.getAdminMerchantPaymentProfile();
+          fillForm(profile);
+          $('merchantPaymentProfileStatus').textContent=profile.updatedAt
+            ?`Cập nhật lần cuối: ${profile.updatedAt}`
+            :'Đang dùng hồ sơ demo mặc định trên trình duyệt.';
+        }catch(error){
+          $('merchantPaymentProfileStatus').textContent=`Không tải được hồ sơ máy chủ; đang dùng hồ sơ mẫu cục bộ. ${error.message}`;
+          notify(`Không tải được hồ sơ thanh toán E-PACK: ${error.message}`,true);
+        }
+      }
+      $('merchantPaymentProfileForm').addEventListener('submit',async event=>{
+        event.preventDefault();
+        const form=event.currentTarget;
+        if(!form.reportValidity())return;
+        const button=form.querySelector('button[type="submit"]');
+        button.disabled=true;
+        try{
+          const profile=await api.saveAdminMerchantPaymentProfile(
+            Object.fromEntries(new FormData(form).entries())
+          );
+          Object.entries(profile).forEach(([key,value])=>{
+            if(form.elements.namedItem(key))form.elements.namedItem(key).value=value;
+          });
+          $('merchantPaymentProfileStatus').textContent=`Đã lưu · cập nhật ${profile.updatedAt||'trên trình duyệt'}`;
+          notify('Đã lưu hồ sơ thanh toán E-PACK mẫu.');
+        }catch(error){notify(error.message,true);}
+        finally{button.disabled=false;}
+      });
+      document.querySelectorAll('[data-site-content-form]').forEach(form=>{
+        form.addEventListener('submit',async event=>{
+          event.preventDefault();
+          if(!form.reportValidity())return;
+          const key=form.dataset.siteContentForm;
+          const textarea=form.elements.content;
+          const button=form.querySelector('button[type="submit"]');
+          button.disabled=true;
+          try{
+            const content=await api.updateAdminSiteContent(key,textarea.value);
+            const status=key==='privacy-policy'?'privacyPolicyStatus':'termsOfServiceStatus';
+            $(status).textContent=`Đã lưu · cập nhật ${content.updatedAt}`;
+            notify('Đã lưu nội dung hệ thống.');
+          }catch(error){notify(error.message,true);}
+          finally{button.disabled=false;}
+        });
+      });
       function selectedOrderIds(){return [...selectedIds];}
       function refresh(){dashboardData=api.getAdminDashboardData();renderKpis();renderChart();renderRfqs();renderOrders();}
       $('statusFilter').addEventListener('change',renderOrders);
@@ -372,19 +517,19 @@
         else if(action.dataset.action==='file')notify(`Đang mở file in của đơn ${order.id}.`);
         else notify(`${order.id} · ${order.product} · ${money(order.total)}.`);
       });
-      $('memberRows').addEventListener('click',event=>{
+      $('memberRows').addEventListener('click',async event=>{
         const reset=event.target.closest('[data-reset-member]');
-        const remove=event.target.closest('[data-delete-member]');
+        const deactivate=event.target.closest('[data-deactivate-member]');
         try{
           if(reset&&window.confirm('Đưa mật khẩu thành viên về mặc định 123456?')){
-            auth.resetPassword(users,reset.dataset.resetMember);
-            renderMembers();
+            await api.resetAdminUserPassword(reset.dataset.resetMember);
+            await renderMembers();
             notify('Đã reset mật khẩu về 123456.');
           }
-          if(remove&&window.confirm('Bạn có chắc muốn xóa hẳn thành viên này?')){
-            users.deleteUser(remove.dataset.deleteMember);
-            renderMembers();
-            notify('Đã xóa thành viên.');
+          if(deactivate&&window.confirm('Vô hiệu hóa thành viên này? Tài khoản không thể đăng nhập, nhưng dữ liệu lịch sử sẽ được giữ lại.')){
+            await api.deactivateAdminUser(deactivate.dataset.deactivateMember);
+            await renderMembers();
+            notify('Đã vô hiệu hóa thành viên; dữ liệu lịch sử được giữ lại.');
           }
         }catch(error){notify(error.message,true);}
       });
@@ -397,9 +542,12 @@
         notify('Đã xuất báo cáo dạng CSV tương thích Excel.');
       });
       window.addEventListener('epack:store-change',event=>{if(event.detail?.key==='workflow')refresh();});
-      window.addEventListener('epack:users-change',renderMembers);
+      window.addEventListener('hashchange',updateAdminNav);
+      updateAdminNav();
       refresh();
-      renderMembers();
+      void renderMembers();
+      void renderSiteContent();
+      void renderMerchantPaymentProfile();
     })();
   </script>
   <script>

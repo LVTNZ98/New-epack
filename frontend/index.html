@@ -8,10 +8,15 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&subset=vietnamese&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/site.css?v=studio-welcome-1">
+  <link rel="stylesheet" href="css/site.css?v=studio-welcome-1-flash-covers-1">
 </head>
 <body>
   <div id="siteHeader"></div>
+  <!-- ============================================================================
+  [FEATURE: CHỨC NĂNG NGƯỜI XEM & TRANG CHỦ]
+  [TECH-SPEC: Hiển thị danh mục, mẫu nổi bật và Studio Nhanh; thao tác preview chỉ lưu ở Sandbox.]
+  [FILES-SYNC: frontend/index.html, frontend/js/app.js, frontend/js/store.js, backend/src/routes/catalog.js (đích)]
+  ============================================================================ -->
   <main>
     <section class="hero">
       <div class="wrap hero-grid">
@@ -109,6 +114,11 @@
       </div>
     </section>
 
+    <!-- ============================================================================
+    [FEATURE: CHỨC NĂNG VOUCHER & TÍNH GIÁ]
+    [TECH-SPEC: Trang chủ chỉ hiển thị campaign đang hoạt động; điều kiện áp mã được kiểm tra riêng tại checkout.]
+    [FILES-SYNC: frontend/index.html, frontend/js/data/promotions.js, frontend/js/businessRules/voucherRules.js, backend/src/routes/vouchers.js (đích)]
+    ============================================================================ -->
     <section class="wrap section" id="flash-sale">
       <div class="flash-strip">
         <div class="flash-intro">
@@ -274,17 +284,23 @@
     </section>
   </main>
   <div id="siteFooter"></div>
+  <!-- ============================================================================
+  [FEATURE: CHỨC NĂNG TRỢ LÝ AI HYBRID CHATBOT]
+  [TECH-SPEC: app.js gắn launcher/panel vào placeholder; chatService xử lý FAQ, Node API/Gemini demo và fallback.]
+  [FILES-SYNC: frontend/index.html, frontend/js/app.js, frontend/js/chatService.js, frontend/js/apiService.js, backend/src/routes/chat.js (đích)]
+  ============================================================================ -->
   <div id="aiWidget"></div>
   <script src="js/businessRules/authRules.js"></script><script src="js/businessRules/pricingRules.js"></script><script src="js/businessRules/rfqOrderRules.js"></script><script src="js/businessRules/matchingRules.js"></script><script src="js/data/vouchers.js"></script><script src="js/businessRules/voucherRules.js"></script><script src="js/businessRules/index.js"></script><script src="js/mockDb.js"></script><script src="js/store.js"></script>
-  <script src="js/app.js"></script>
+  <script src="js/apiService.js"></script><script src="js/app.js"></script>
   <script src="js/uploadService.js"></script>
-  <script src="js/data/promotions.js"></script>
+  <script src="js/data/promotions.js?v=flash-covers-1"></script>
   <script>
     (function(){
       const store=window.EPackStore,ui=window.EPackUI;
       const featured=document.getElementById('featuredProducts');
       const flash=document.getElementById('flashProducts');
       const preview=document.getElementById('heroPreview');
+      let promotionApiWarningShown=false;
       const previewCategories={
         box:{name:'Hộp giấy',style:'Nắp gài',mockup:'img/category-box.png',dieline:'img/dieline-box.png',dimensions:'120 × 80 × 45 mm'},
         bag:{name:'Túi giấy',style:'Quai xoắn',mockup:'img/category-bag.jpg',dieline:'img/dieline-bag.png',dimensions:'250 × 120 × 320 mm'},
@@ -292,17 +308,31 @@
         label:{name:'Nhãn in',style:'Giấy vỡ',mockup:'img/category-label.jpg',dieline:'img/dieline-label.png',dimensions:'65 × 45 mm'}
       };
       const previewProductIds={box:'box-1',bag:'bag-1',tube:'tube-1',label:'label-1'};
-      function render(){
+      async function render(){
         const products=store.getProducts().filter(product=>product.active!==false);
         featured.innerHTML=products.slice().sort((a,b)=>b.sold-a.sold).slice(0,8).map(product=>ui.productCard(product,{showDieline:false,featured:true})).join('')||'<div class="empty-state">Chưa có sản phẩm nào được đăng bán.</div>';
-        const promotions=window.fetchMockPromotions().filter(promotion=>promotion.status==='active');
+        let remotePromotions=null;
+        try{
+          remotePromotions=await window.EPackApiService.getActiveVouchers({limit:3,random:true});
+        }catch(error){
+          console.warn('E-PACK: Không tải được ưu đãi từ API; đang dùng dữ liệu mẫu.',error);
+          if(!promotionApiWarningShown){
+            ui.toast('Không kết nối được API ưu đãi; Flash Sale đang hiển thị dữ liệu mẫu.',true);
+            promotionApiWarningShown=true;
+          }
+        }
+        const promotions=(remotePromotions||window.fetchMockPromotions().filter(promotion=>promotion.status==='active'))
+          .map(promotion=>({...promotion,badge:promotion.badge||promotion.title||'Ưu đãi E-PACK',remaining:promotion.remaining??promotion.remainingQuantity}));
         const promotionCards=promotions.map(promotion=>`<article class="voucher-campaign-card">
-          <span class="product-tag">${ui.escape(promotion.badge)}</span>
-          <h3>${ui.escape(promotion.code)}</h3>
-          <p>${ui.escape(promotion.description)}</p>
-          <span class="muted small">Còn ${Number(promotion.remaining).toLocaleString('vi-VN')} mã</span>
-          <button class="btn btn-outline btn-small" type="button" data-copy-voucher="${ui.escape(promotion.code)}">Sao chép mã</button>
-        </article>`).join('')||'<article class="voucher-campaign-card"><p>Ưu đãi mới sẽ sớm được cập nhật.</p></article>';
+          ${window.getPromotionCoverImage(promotion.code)?`<img class="voucher-campaign-cover" src="${ui.escape(window.getPromotionCoverImage(promotion.code))}" alt="Ảnh ưu đãi ${ui.escape(promotion.code)}" loading="lazy">`:''}
+          <div class="voucher-campaign-content">
+            <span class="product-tag">${ui.escape(promotion.badge)}</span>
+            <h3>${ui.escape(promotion.code)}</h3>
+            <p>${ui.escape(promotion.description)}</p>
+            <span class="muted small">Còn ${Number(promotion.remaining).toLocaleString('vi-VN')} mã</span>
+            <button class="btn btn-outline btn-small" type="button" data-copy-voucher="${ui.escape(promotion.code)}">Sao chép mã</button>
+          </div>
+        </article>`).join('')||'<article class="voucher-campaign-card"><div class="voucher-campaign-content"><p>Ưu đãi mới sẽ sớm được cập nhật.</p></div></article>';
         const actionCard='<a class="voucher-campaign-card voucher-campaign-card-cta" href="promotions.html"><span class="voucher-cta-icon" aria-hidden="true">🎁</span><strong>Xem tất cả chương trình khuyến mãi →</strong></a>';
         const promoGroup=`<div class="flash-promo-group">${promotionCards}${actionCard}</div>`;
         flash.innerHTML=`${promoGroup}<div class="flash-promo-group" aria-hidden="true">${promotionCards}${actionCard}</div>`;
@@ -593,8 +623,9 @@
           ui.toast(`Đã sao chép mã ${button.dataset.copyVoucher}.`);
         }catch(error){ui.toast('Không thể sao chép mã. Vui lòng nhập mã thủ công.',true);}
       });
-      countdown();window.setInterval(countdown,1000);render();
-      window.addEventListener('epack:store-change',event=>{if(!event.detail||event.detail.key==='products')render();});
+      const renderSafely=()=>render().catch(error=>ui.toast(error.message,true));
+      countdown();window.setInterval(countdown,1000);renderSafely();
+      window.addEventListener('epack:store-change',event=>{if(!event.detail||event.detail.key==='products')renderSafely();});
     })();
   </script>
 </body>

@@ -1,6 +1,12 @@
 (function () {
   const PREFIX = 'epack.marketplace.v1.';
   const memory = {};
+  let backendProducts = null;
+  // ============================================================================
+  // [FEATURE: CHỨC NĂNG NGƯỜI XEM & TRANG CHỦ]
+  // [TECH-SPEC: Seed danh mục và biến thể mẫu cho thư viện/featured; Node API sẽ đọc categories, product_variants và variant_images.]
+  // [FILES-SYNC: frontend/index.html, frontend/category.html, frontend/js/store.js, backend/src/routes/catalog.js (đích)]
+  // ============================================================================
   const categories = [
     {key:'box',name:'Hộp giấy',image:'packaging-box.jpg',styles:['Nắp gài','Âm dương','Bao diêm','Quai xách'],materials:['Ivory','Kraft','Couche','Carton sóng']},
     {key:'bag',name:'Túi giấy',image:'packaging-bag.jpg',styles:['Quai vải / dây dù','Quai giấy xoắn','Đáy dẹp','Có cửa sổ'],materials:['Kraft','Couche','Ivory','Carton sóng']},
@@ -8,6 +14,12 @@
     {key:'label',name:'Nhãn in',image:'packaging-label.jpg',styles:['Decal cuộn','Dán từng con','Trong suốt','Giấy vỡ'],materials:['Decal nhựa','Couche','Kraft','Ivory']}
   ];
   const finishes = ['Cán mờ','Cán bóng','Ép kim','Phủ UV'];
+  const finishesByCategory = {
+    box:['Cán mờ','Cán bóng','Ép kim','Phủ UV','Dập nổi'],
+    bag:['Cán mờ','Cán bóng','Ép kim','Phủ UV','Dập nổi'],
+    tube:['Cán mờ','Cán bóng','Ép kim','Phủ UV'],
+    label:['Cán mờ','Cán bóng','Phủ UV','Bế demi','Cán màng']
+  };
   const basePrices = {box:[1800,3900,2600,3200],bag:[2300,2100,1800,3400],tube:[3600,3000,3300,3100],label:[420,350,580,480]};
   const dimensions = {
     box:[[120,80,45],[220,160,80],[150,100,35],[200,100,250]],
@@ -114,9 +126,17 @@
   initialize('vouchers', [{code:'EPACK10',type:'percent',value:10,active:true,description:'Giảm 10% đơn hàng'}]);
   initialize('profile', {name:'Khách hàng E-PACK',email:'',phone:'',business:'',address:''});
 
-  function getProducts() { return read('products', []); }
+  function getProducts() { return backendProducts || read('products', []); }
   function saveProducts(products) { return write('products', products); }
-  function getProduct(id) { return getProducts().find(product => product.id === id); }
+  function getProduct(id) {
+    return getProducts().find(product => String(product.id) === String(id))
+      || read('products', []).find(product => String(product.id) === String(id));
+  }
+  function setBackendProducts(products) {
+    if (!Array.isArray(products)) throw new Error('Backend catalog sản phẩm không hợp lệ.');
+    backendProducts = products;
+    window.dispatchEvent(new CustomEvent('epack:store-change', {detail:{key:'products',value:products,source:'backend'}}));
+  }
   function getCategories() { return categories.map(category => ({...category,styles:[...category.styles],materials:[...category.materials]})); }
   function getCart() { return read('cart', []); }
   function getWishlist() { return read('wishlist', []); }
@@ -127,24 +147,65 @@
   function getLogos() { return read('logos', []); }
   function getDesigns() { return window.EPackMockDb?.getSavedDesigns() || read('designs', []); }
 
+  function validateCartConfiguration(product, config = {}, quantity, defaultMissingQuantity = false) {
+    const dimensions = Array.isArray(config.dimensions) ? config.dimensions.map(Number) : [...product.dimensions];
+    if (dimensions.length !== 3 || dimensions.some((value, index) =>
+      !Number.isFinite(value) || value < (index === 2 ? 1 : 10) || value > 2000
+    )) {
+      throw new Error('Kích thước cần nằm trong giới hạn 10-2.000 mm trước khi đặt hàng.');
+    }
+    const category = categories.find(item => item.key === product.category);
+    const material = config.material || product.material;
+    const finish = config.finish || product.finish;
+    if (!category || ![...category.materials, 'Mỹ thuật đen'].includes(material)) {
+      throw new Error('Chất liệu không phù hợp với cấu trúc bao bì đã chọn.');
+    }
+    if (!(finishesByCategory[product.category] || finishes).includes(finish)) {
+      throw new Error('Quy cách gia công không phù hợp với cấu trúc bao bì đã chọn.');
+    }
+    const orderedQuantity = defaultMissingQuantity
+      && (quantity === undefined || quantity === null || quantity === '')
+      ? 1000
+      : Number(quantity);
+    if (!Number.isInteger(orderedQuantity)
+      || orderedQuantity < Math.max(500, Number(product.minOrderQuantity) || 0)
+      || orderedQuantity > 100000) {
+      throw new Error('Số lượng đặt in phải đạt số lượng tối thiểu của mẫu và không vượt quá 100.000 sản phẩm.');
+    }
+    return { dimensions, material, finish, quantity: orderedQuantity };
+  }
+
+  // ============================================================================
+  // [FEATURE: CHỨC NĂNG THIẾT KẾ 2D/3D & WHITE-LABEL]
+  // [TECH-SPEC: Tính giá preview từ cấu hình giỏ và áp phụ phí bỏ logo E-PACK một lần theo dòng white-label.]
+  // [FILES-SYNC: frontend/product-detail.html, frontend/js/businessRules/pricingRules.js, backend/src/services/pricingService.js (đích)]
+  // ============================================================================
   function pricing(item) {
     const product = getProduct(item.productId);
     if (!product) return {unit:0,total:0};
     return window.EPackBusinessRules.pricing.calculateEstimatedPrice(product,item,item.config?.hideEpackMark);
   }
 
+  async function pricingAsync(item) {
+    const product = getProduct(item.productId);
+    if (!product) return {unit:0,total:0,whiteLabelFee:0,totalWithLogoRemovalFee:0};
+    const remotePrice = await window.EPackApiService?.calculateProductPrice?.(item, product);
+    return remotePrice || pricing(item);
+  }
+
   function addToCart(productId, config = {}) {
     const product = getProduct(productId);
     if (!product || product.active === false) throw new Error('Không tìm thấy mẫu bao bì đang được bán để thêm vào giỏ.');
+    const validated = validateCartConfiguration(product, config, config.quantity, true);
     const cart = getCart();
     const item = {
       id:`${productId}-${Date.now()}-${Math.random().toString(36).slice(2,7)}`,
       productId,
-      quantity:Math.max(500,Number(config.quantity) || 1000),
+      quantity:validated.quantity,
       config:{
-        dimensions:Array.isArray(config.dimensions) ? config.dimensions.map(value => Math.max(1,Number(value) || 1)) : [...product.dimensions],
-        material:config.material || product.material,
-        finish:config.finish || product.finish,
+        dimensions:validated.dimensions,
+        material:validated.material,
+        finish:validated.finish,
         savedDesignId:config.savedDesignId || '',
         logoName:config.logoName || '',
         logoFileName:config.logoFileName || '',
@@ -166,7 +227,9 @@
   function updateCartItem(id, quantity) {
     const cart = getCart().map(item => {
       if (item.id !== id) return item;
-      const updatedQuantity = Math.max(500,Math.min(100000,Number(quantity) || 500));
+      const product = getProduct(item.productId);
+      const minimum = Math.max(500, Number(product?.minOrderQuantity) || 0);
+      const updatedQuantity = Math.max(minimum,Math.min(100000,Number(quantity) || minimum));
       return {...item,quantity:updatedQuantity,config:{...item.config,quantity:updatedQuantity}};
     });
     write('cart', cart);
@@ -179,12 +242,31 @@
     return cart;
   }
 
+  function validateCart() {
+    const cart = getCart();
+    if (!cart.length) throw new Error('Giỏ hàng đang trống.');
+    cart.forEach(item => {
+      const product = getProduct(item.productId);
+      if (!product || product.active === false) throw new Error('Một sản phẩm trong giỏ không còn được bán.');
+      validateCartConfiguration(product, item.config || {}, item.quantity);
+    });
+    return cart;
+  }
+
   function clearCart() { return write('cart', []); }
   function subtotal() {
     const cart=getCart();
     const productsTotal=cart.reduce((sum,item) => sum + pricing(item).total,0);
     const removeLogo=cart.some(item=>item.config?.hideEpackMark || item.config?.removeEpackLogo);
     return productsTotal+(removeLogo?window.EPackBusinessRules.pricing.LOGO_REMOVAL_FEE:0);
+  }
+
+  async function subtotalAsync() {
+    const cart = getCart();
+    const prices = await Promise.all(cart.map(item => pricingAsync(item)));
+    const productsTotal = prices.reduce((sum, price) => sum + Number(price.total || 0), 0);
+    const removeLogo = cart.some(item => item.config?.hideEpackMark || item.config?.removeEpackLogo);
+    return productsTotal + (removeLogo ? window.EPackBusinessRules.pricing.LOGO_REMOVAL_FEE : 0);
   }
 
   function getVoucherUserContext() {
@@ -203,6 +285,11 @@
     };
   }
 
+  // ============================================================================
+  // [FEATURE: CHỨC NĂNG VOUCHER & TÍNH GIÁ]
+  // [TECH-SPEC: Chuyển subtotal/order/user context sang voucher rule; Backend phải kiểm tra lại số dư trong transaction.]
+  // [FILES-SYNC: frontend/checkout.html, frontend/js/businessRules/voucherRules.js, backend/src/services/voucherService.js (đích)]
+  // ============================================================================
   function applyVoucher(code, amount = subtotal(), orderContext = {}) {
     return window.EPackBusinessRules.voucher.validateAndApplyVoucher(code, {
       total: amount,
@@ -210,6 +297,21 @@
       productLines: getCart().length,
       ...orderContext
     }, getVoucherUserContext());
+  }
+
+  async function applyVoucherAsync(code, amount = subtotal(), orderContext = {}) {
+    const remoteResult = await window.EPackApiService?.validateVoucher?.(code, {
+      total: amount,
+      orderValue: amount,
+      productLines: getCart().length,
+      items: getCart().map(item => ({
+        productId: item.productId,
+        quantity: item.quantity,
+        config: item.config
+      })),
+      ...orderContext
+    });
+    return remoteResult || applyVoucher(code, amount, orderContext);
   }
 
   function addOrder(order) {
@@ -227,10 +329,14 @@
     return created;
   }
 
+  // ============================================================================
+  // [FEATURE: CHỨC NĂNG ĐĂNG KÝ, ĐĂNG NHẬP & PHÂN QUYỀN GUEST]
+  // [TECH-SPEC: Chặn checkout khi thiếu session, xác nhận cart còn hợp lệ rồi tạo order mock.]
+  // [FILES-SYNC: frontend/checkout.html, frontend/js/businessRules/authRules.js, backend/src/routes/orders.js (đích)]
+  // ============================================================================
   function checkout({customer,contact,address,voucherCode}) {
     window.EPackBusinessRules.auth.requireAuthenticated(window.EPackMockDb.getSession());
-    const cart = getCart();
-    if (!cart.length) throw new Error('Giỏ hàng đang trống.');
+    const cart = validateCart();
     const amount = subtotal();
     const voucher = voucherCode ? applyVoucher(voucherCode,amount) : {valid:true,discount:0,total:amount};
     if (voucherCode && !voucher.valid) throw new Error(voucher.message);
@@ -309,7 +415,9 @@
     write('logos',logos.slice(0,8));
   }
 
-  function saveDesign(design) {
+  async function saveDesign(design) {
+    const remoteDesign = await window.EPackApiService?.saveDesign?.(design);
+    if (remoteDesign) return remoteDesign;
     if (window.EPackMockDb?.saveSavedDesign) return window.EPackMockDb.saveSavedDesign(design);
     const designs=read('designs',[]);
     designs.unshift({id:`design-${Date.now()}`,...design,createdAt:new Date().toISOString().slice(0,10)});
@@ -352,8 +460,8 @@
   function clearDemoSession() { return write('demoSession',null); }
 
   window.EPackStore = {
-    getCategories,getProducts,getProduct,saveProducts,getCart,addToCart,updateCartItem,removeCartItem,clearCart,
-    pricing,subtotal,applyVoucher,checkout,addOrder,getWishlist,toggleWishlist,getViewed,recordViewed,
+    getCategories,getProducts,getProduct,saveProducts,setBackendProducts,getCart,addToCart,updateCartItem,removeCartItem,validateCart,clearCart,
+    pricing,pricingAsync,subtotal,subtotalAsync,applyVoucher,applyVoucherAsync,checkout,addOrder,getWishlist,toggleWishlist,getViewed,recordViewed,
     getOrders,getOrderById:orderId=>{const order=getOrderById(orderId);const user=window.EPackMockDb.getSession();return order&&user&&(user.role==='Admin'||order.userId===user.id)?order:null;},updateOrderPaymentStatus,approveOrderArtwork,saveOrders,getVouchers,saveVouchers,saveLogo,getLogos,getDesigns,saveDesign,getProfile:()=>read('profile',{}),saveProfile,
     getDemoSession,saveDemoSession,clearDemoSession
   };

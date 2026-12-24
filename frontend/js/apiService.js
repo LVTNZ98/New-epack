@@ -1,15 +1,20 @@
 (function () {
   const STORAGE_KEY = 'epack.marketplace.v1.workflow';
   const rules = window.EPackBusinessRules.rfqOrder;
-  const ORDER_STATUSES = rules.ORDER_STATUSES;
-  const STATUS_LABELS = rules.STATUS_LABELS;
+  const ORDER_STATUSES = ['FILE_REVIEW', 'IN_PRODUCTION', 'Shipping', 'Completed'];
+  const STATUS_LABELS = {
+    ...rules.STATUS_LABELS,
+    AwaitingPayment: 'Chờ thanh toán',
+    Cancelled: 'Đã hủy',
+    SHIPPING: 'Đang giao hàng',
+    COMPLETED: 'Hoàn thành'
+  };
   const DEFAULT_CONFIG = {
     BACKEND_TYPE: 'mock',
     API_BASE_URL: 'http://localhost:5000/api',
     DEMO_AI_API_KEY: 'YOUR_GEMINI_OR_OPENAI_KEY_HERE',
     PAYMENT_CONFIG: {
-      DEFAULT_PROVIDER: 'MOMO',
-      RETURN_URL: typeof window === 'undefined' ? '' : `${window.location.origin}/frontend/buyer-dashboard.html?tab=orders`
+      DEFAULT_PROVIDER: 'VNPAY'
     },
     FEATURE_FLAGS: {
       USE_REAL_AUTH_API: false,
@@ -21,7 +26,10 @@
     }
   };
   let configPromise;
+  let pricingCatalogPromise;
   let lastRfqApiFailureAt = 0;
+  let remoteOrderCache = [];
+  let lastOrderSummary = null;
   const seedData = {
     supplierProfile: {
       name: 'Xưởng In Tân Bình',
@@ -135,6 +143,11 @@
     ]
   };
 
+  // ============================================================================
+  // [FEATURE: CHỨC NĂNG QUẢN TRỊ ADMIN]
+  // [TECH-SPEC: Sandbox dashboard đọc KPI/RFQ/order seed; API Node phải trả thống kê có phân quyền Admin.]
+  // [FILES-SYNC: frontend/admin-dashboard.html, frontend/js/apiService.js, backend/src/routes/admin.js (đích)]
+  // ============================================================================
   function getAdminDashboardData() {
     const data = readData();
     const approvedIds = new Set(Array.isArray(data.adminApprovedProductionOrderIds) ? data.adminApprovedProductionOrderIds : []);
@@ -215,8 +228,352 @@
   }
 
   function isFeatureEnabled(config, flag) {
-    return ['aspnet', 'node', 'python'].includes(config.BACKEND_TYPE)
+    return config.BACKEND_TYPE === 'node'
       && config.FEATURE_FLAGS?.[flag] === true;
+  }
+
+  async function requestNode(path, { method = 'GET', body, authenticated = true } = {}) {
+    const config = await getConfig();
+    if (config.BACKEND_TYPE !== 'node' || !config.API_BASE_URL) {
+      throw new Error('Node API chưa được cấu hình.');
+    }
+    const isFormData = typeof FormData !== 'undefined' && body instanceof FormData;
+    const headers = {};
+    if (body !== undefined && !isFormData) headers['Content-Type'] = 'application/json';
+    const token = authenticated ? window.EPackMockDb?.getAccessToken?.() : '';
+    if (token) headers.Authorization = `Bearer ${token}`;
+    const response = await fetch(`${config.API_BASE_URL.replace(/\/+$/, '')}${path}`, {
+      method,
+      headers,
+      ...(body !== undefined ? { body: isFormData ? body : JSON.stringify(body) } : {})
+    });
+    const result = await response.json().catch(() => ({}));
+    if (response.status === 401 && authenticated) {
+      window.EPackMockDb?.clearSession?.();
+    }
+    if (!response.ok) throw new Error(result.error || `Node API trả về HTTP ${response.status}.`);
+    return result;
+  }
+
+  async function getAdminProducts() {
+    const result = await requestNode('/admin/products');
+    if (!Array.isArray(result.products) || !Array.isArray(result.categories)) {
+      throw new Error('Admin API trả về catalog sản phẩm không hợp lệ.');
+    }
+    return result;
+  }
+
+  async function createAdminProduct(product) {
+    return requestNode('/admin/products', { method: 'POST', body: product });
+  }
+
+  async function updateAdminProduct(productId, product) {
+    return requestNode(`/admin/products/${encodeURIComponent(productId)}`, {
+      method: 'PUT',
+      body: product
+    });
+  }
+
+  async function deleteAdminProduct(productId) {
+    return requestNode(`/admin/products/${encodeURIComponent(productId)}`, { method: 'DELETE' });
+  }
+
+  async function uploadAdminProductImage(file) {
+    const formData = new FormData();
+    formData.append('file', file, file.name);
+    return requestNode('/uploads/product-image', { method: 'POST', body: formData });
+  }
+
+  async function deleteAdminProductImage(fileUrl) {
+    return requestNode('/uploads/product-image', {
+      method: 'DELETE',
+      body: { fileUrl }
+    });
+  }
+
+  function getLegacyProductImageFallback(imageUrl, categorySlug) {
+    const categoryBySlug = {
+      'hop-giay': 'box',
+      'tui-giay': 'bag',
+      'tube-giay': 'tube',
+      'nhan-in': 'label'
+    };
+    const legacyCategory = String(imageUrl || '').match(/\/images\/variants\/(hg|tg|tb|ni)-/i)?.[1]?.toLowerCase();
+    const category = categoryBySlug[categorySlug]
+      || ({ hg: 'box', tg: 'bag', tb: 'tube', ni: 'label' }[legacyCategory])
+      || 'box';
+    return `img/packaging-${({ box: 'box', bag: 'bag', tube: 'tube', label: 'label' })[category]}.jpg`;
+  }
+
+  async function resolveAdminProductImageUrl(imageUrl, categorySlug) {
+    const value = String(imageUrl || '');
+    if (value.startsWith('/images/variants/') || value.startsWith('/images/categories/')) {
+      return getLegacyProductImageFallback(value, categorySlug);
+    }
+    if (!value.startsWith('/uploads/')) return value;
+    const config = await getConfig();
+    if (config.BACKEND_TYPE !== 'node' || !config.API_BASE_URL) {
+      throw new Error('Node API chưa được cấu hình để hiển thị ảnh đã tải lên.');
+    }
+    return new URL(value, config.API_BASE_URL).href;
+  }
+
+  async function syncCatalogProductsToStore() {
+    if (!(await isApiFeatureEnabled('USE_REAL_PRICING_API'))) return false;
+    const catalog = await getPricingCatalog({ force: true });
+    const categoryMap = {
+      'hop-giay': { key: 'box', name: 'Hộp giấy', image: 'img/packaging-box.jpg' },
+      'tui-giay': { key: 'bag', name: 'Túi giấy', image: 'img/packaging-bag.jpg' },
+      'tube-giay': { key: 'tube', name: 'Tube giấy', image: 'img/packaging-tube.jpg' },
+      'nhan-in': { key: 'label', name: 'Nhãn in', image: 'img/packaging-label.jpg' }
+    };
+    const products = await Promise.all(catalog.variants.map(async variant => {
+      const category = categoryMap[variant.categorySlug] || {
+        key: variant.categorySlug,
+        name: variant.categoryName,
+        image: 'img/packaging-box.jpg'
+      };
+      const dimensions = Array.isArray(variant.dimensions)
+        ? variant.dimensions.map(Number)
+        : Object.values(variant.dimensions || {})
+          .filter(value => Number.isFinite(Number(value)) && Number(value) > 0)
+          .map(Number);
+      const images = await Promise.all(variant.images.map(async image => ({
+        ...image,
+        imageUrl: await resolveAdminProductImageUrl(image.imageUrl, variant.categorySlug)
+      })));
+      const primary = images.find(image => image.isPrimary) || images[0];
+      const price = Number(variant.basePrice);
+      const gsm = Number(variant.material?.match(/\b(\d{2,4})\s*gsm\b/i)?.[1]) || 250;
+      return {
+        id: String(variant.id),
+        backendVariantId: variant.id,
+        name: variant.name,
+        category: category.key,
+        categoryName: category.name,
+        style: variant.printSpec || variant.name,
+        description: variant.printSpec || variant.name,
+        image: primary?.imageUrl || category.image,
+        images,
+        price,
+        originalPrice: price,
+        discount: 0,
+        rating: 4.8,
+        reviews: 0,
+        sold: 0,
+        material: variant.material || '',
+        minOrderQuantity: variant.minOrderQty,
+        finish: variant.printSpec || '',
+        gsm,
+        dimensions,
+        useCases: '',
+        active: variant.isActive
+      };
+    }));
+    window.EPackStore?.setBackendProducts(products);
+    return true;
+  }
+
+  async function isApiFeatureEnabled(flag) {
+    const config = await getConfig();
+    return isFeatureEnabled(config, flag);
+  }
+
+  async function login(username, password) {
+    if (await isApiFeatureEnabled('USE_REAL_AUTH_API')) {
+      return requestNode('/auth/login', {
+        method: 'POST',
+        authenticated: false,
+        body: { identifier: username, password }
+      });
+    }
+    return { user: window.EPackBusinessRules.auth.authenticate(window.EPackMockDb, username, password), token: '' };
+  }
+
+  async function register(input) {
+    if (await isApiFeatureEnabled('USE_REAL_AUTH_API')) {
+      return requestNode('/auth/register', { method: 'POST', authenticated: false, body: input });
+    }
+    return { user: window.EPackMockDb.createUser(input), token: '' };
+  }
+
+  async function getAdminUsers() {
+    const config = await getConfig();
+    if (!isFeatureEnabled(config, 'USE_REAL_AUTH_API')) return window.EPackMockDb.getUsers();
+    const result = await requestNode('/admin/users');
+    return result.users;
+  }
+
+  async function getAdminSiteContent() {
+    const result = await requestNode('/admin/site-content');
+    if (!Array.isArray(result.contents)) throw new Error('Admin API trả về nội dung hệ thống không hợp lệ.');
+    return result.contents;
+  }
+
+  async function updateAdminSiteContent(key, content) {
+    const result = await requestNode(`/admin/site-content/${encodeURIComponent(key)}`, {
+      method: 'PUT',
+      body: { content }
+    });
+    if (!result.content || result.content.key !== key) {
+      throw new Error('Admin API không xác nhận nội dung đã lưu.');
+    }
+    return result.content;
+  }
+
+  async function getMerchantPaymentProfile() {
+    if (!(await isApiFeatureEnabled('USE_REAL_PAYMENT_API'))) {
+      return window.EPackMockDb.getMerchantPaymentProfile();
+    }
+    const result = await requestNode('/payments/profile', { authenticated: false });
+    if (!result.profile || typeof result.profile !== 'object') {
+      throw new Error('Payment API trả về hồ sơ E-PACK không hợp lệ.');
+    }
+    return result.profile;
+  }
+
+  async function getAdminMerchantPaymentProfile() {
+    if (!(await isApiFeatureEnabled('USE_REAL_PAYMENT_API'))) {
+      return window.EPackMockDb.getMerchantPaymentProfile();
+    }
+    const result = await requestNode('/admin/payment-profile');
+    if (!result.profile || typeof result.profile !== 'object') {
+      throw new Error('Admin API trả về hồ sơ E-PACK không hợp lệ.');
+    }
+    return result.profile;
+  }
+
+  async function saveAdminMerchantPaymentProfile(profile) {
+    if (!(await isApiFeatureEnabled('USE_REAL_PAYMENT_API'))) {
+      return window.EPackMockDb.saveMerchantPaymentProfile(profile);
+    }
+    const result = await requestNode('/admin/payment-profile', { method: 'PUT', body: profile });
+    if (!result.profile || typeof result.profile !== 'object') {
+      throw new Error('Admin API trả về hồ sơ E-PACK không hợp lệ.');
+    }
+    return result.profile;
+  }
+
+  async function getPublicSiteContent(key) {
+    const config = await getConfig();
+    if (config.BACKEND_TYPE !== 'node' || !config.API_BASE_URL) {
+      throw new Error('Node API chưa được cấu hình để đọc nội dung pháp lý.');
+    }
+    const response = await fetch(
+      `${config.API_BASE_URL.replace(/\/+$/, '')}/content/${encodeURIComponent(key)}`
+    );
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(result.error || `Content API trả về HTTP ${response.status}.`);
+    if (!result.content || typeof result.content.content !== 'string') {
+      throw new Error('Content API trả về nội dung không hợp lệ.');
+    }
+    return result.content;
+  }
+
+  async function resetAdminUserPassword(userId) {
+    if (await isApiFeatureEnabled('USE_REAL_AUTH_API')) {
+      return requestNode(`/admin/users/${encodeURIComponent(userId)}/reset-password`, { method: 'PUT' });
+    }
+    return window.EPackBusinessRules.auth.resetPassword(window.EPackMockDb, userId);
+  }
+
+  async function deactivateAdminUser(userId) {
+    if (await isApiFeatureEnabled('USE_REAL_AUTH_API')) {
+      return requestNode(`/admin/users/${encodeURIComponent(userId)}/deactivate`, { method: 'PATCH' });
+    }
+    return window.EPackBusinessRules.auth.deactivateUser(window.EPackMockDb, userId);
+  }
+
+  async function getPricingCatalog({ force = false } = {}) {
+    if (!force && !(await isApiFeatureEnabled('USE_REAL_PRICING_API'))) return null;
+    if (!pricingCatalogPromise) {
+      pricingCatalogPromise = requestNode('/pricing/catalog', { authenticated: false })
+        .catch(error => {
+          pricingCatalogPromise = null;
+          throw error;
+        });
+    }
+    return pricingCatalogPromise;
+  }
+
+  async function calculateRemotePrice(payload) {
+    if (!(await isApiFeatureEnabled('USE_REAL_PRICING_API'))) return null;
+    const result = await requestNode('/pricing/calculate', {
+      method: 'POST',
+      authenticated: false,
+      body: payload
+    });
+    return {
+      unit: result.unitPrice,
+      total: result.subtotal,
+      whiteLabelFee: result.whiteLabelFee,
+      logoRemovalFee: result.whiteLabelFee,
+      totalWithLogoRemovalFee: result.total,
+      source: 'node'
+    };
+  }
+
+  async function calculateProductPrice(item, product) {
+    const catalog = await getPricingCatalog();
+    if (!catalog) return null;
+    const categorySlugs = { box: 'hop-giay', bag: 'tui-giay', tube: 'tube-giay', label: 'nhan-in' };
+    const requestedVariantId = Number(product.backendVariantId || product.id);
+    const variant = catalog.variants.find(candidate => candidate.id === requestedVariantId)
+      || catalog.variants.find(candidate => candidate.categorySlug === categorySlugs[product.category]);
+    if (!variant) throw new Error('Không tìm thấy biến thể Backend tương ứng với danh mục sản phẩm.');
+    const config = item.config || {};
+    return calculateRemotePrice({
+      variantId: variant.id,
+      quantity: item.quantity,
+      dimensions: config.dimensions || product.dimensions,
+      material: config.material || product.material,
+      finish: config.finish || product.finish,
+      hideEpackMark: config.hideEpackMark === true || config.removeEpackLogo === true
+    });
+  }
+
+  async function getActiveVouchers({ limit, random = false } = {}) {
+    if (!(await isApiFeatureEnabled('USE_REAL_VOUCHER_API'))) return null;
+    const query = new URLSearchParams();
+    if (Number.isInteger(limit)) query.set('limit', String(limit));
+    if (random) query.set('random', 'true');
+    const suffix = query.size ? `?${query}` : '';
+    const result = await requestNode(`/vouchers/active${suffix}`, { authenticated: false });
+    return result.vouchers;
+  }
+
+  async function validateVoucher(code, orderContext = {}) {
+    if (!(await isApiFeatureEnabled('USE_REAL_VOUCHER_API'))) return null;
+    const catalog = await getPricingCatalog({ force: true });
+    const categorySlugs = { box: 'hop-giay', bag: 'tui-giay', tube: 'tube-giay', label: 'nhan-in' };
+    const items = (orderContext.items || []).map(item => {
+      const product = window.EPackStore?.getProduct(item.productId);
+      if (!product) throw new Error('Không tìm thấy sản phẩm trong giỏ để xác minh voucher.');
+      const requestedVariantId = Number(product.backendVariantId || product.id);
+      const variant = catalog?.variants.find(candidate => candidate.id === requestedVariantId)
+        || catalog?.variants.find(candidate => candidate.categorySlug === categorySlugs[product.category]);
+      if (!variant) throw new Error('Không tìm thấy biến thể Backend tương ứng để xác minh voucher.');
+      const config = item.config || {};
+      return {
+        variantId: variant.id,
+        quantity: item.quantity,
+        dimensions: config.dimensions || product.dimensions,
+        material: config.material || product.material,
+        finish: config.finish || product.finish,
+        hideEpackMark: config.hideEpackMark === true || config.removeEpackLogo === true
+      };
+    });
+    return requestNode('/vouchers/validate', {
+      method: 'POST',
+      body: {
+        code,
+        items,
+        appliedVoucherCodes: orderContext.appliedVoucherCodes,
+        appliedVoucherCode: orderContext.appliedVoucherCode,
+        factoryPromoApplied: orderContext.factoryPromoApplied,
+        factoryPromoCode: orderContext.factoryPromoCode
+      }
+    });
   }
 
   function cacheRemoteRfqs(rfqs) {
@@ -228,8 +585,7 @@
       changed = true;
     });
     if (changed) writeData(data);
-    const localById = new Map(data.rfqs.map(rfq => [rfq.id, rfq]));
-    return rfqs.map(rfq => ({ ...rfq, ...(localById.get(rfq.id) || {}) }));
+    return rfqs;
   }
 
   function isRfqRecord(rfq) {
@@ -244,19 +600,58 @@
     );
   }
 
+  // ============================================================================
+  // [FEATURE: CHỨC NĂNG YÊU CẦU BÁO GIÁ (RFQ) & LỌC XƯỞNG PHÙ HỢP]
+  // [TECH-SPEC: Adapter đọc/ghi /api/rfqs khi flag bật; lỗi API được báo rõ, không chuyển sang dữ liệu local.]
+  // [FILES-SYNC: frontend/js/apiService.js, frontend/js/businessRules/rfqOrderRules.js, frontend/js/businessRules/matchingRules.js, backend/src/routes/rfqs.js (đích)]
+  // ============================================================================
   async function getRemoteRfqs() {
     const config = await getConfig();
     if (!isFeatureEnabled(config, 'USE_REAL_RFQ_API')) return null;
-    try {
-      const rfqs = await requestRfqApi(config.API_BASE_URL, '');
-      if (!Array.isArray(rfqs) || !rfqs.every(isRfqRecord)) {
-        throw new Error('Backend RFQ API trả về danh sách không hợp lệ.');
-      }
-      return cacheRemoteRfqs(rfqs);
-    } catch (error) {
-      reportRfqFallback('GET', error);
-      return null;
+    const result = await requestNode('/rfqs');
+    if (!Array.isArray(result.rfqs) || !result.rfqs.every(isRfqRecord)) {
+      throw new Error('Backend RFQ API trả về danh sách không hợp lệ.');
     }
+    return cacheRemoteRfqs(result.rfqs);
+  }
+
+  const categorySlugs = { box: 'hop-giay', bag: 'tui-giay', tube: 'tube-giay', label: 'nhan-in' };
+
+  async function resolveVariant(productId, productCategory) {
+    const catalog = await getPricingCatalog({ force: true });
+    const product = window.EPackStore?.getProduct(productId);
+    const category = productCategory || product?.category;
+    const slug = categorySlugs[category] || category;
+    const requestedId = Number(productId);
+    const variants = catalog?.variants || [];
+    return variants.find(variant => Number.isSafeInteger(requestedId) && variant.id === requestedId)
+      || variants.find(variant => variant.categorySlug === slug)
+      || null;
+  }
+
+  function toFrontendDesign(design) {
+    const config = design.config || {};
+    const categoryProduct = window.EPackStore?.getProducts?.().find(product =>
+      categorySlugs[product.category] === design.categorySlug
+    );
+    return {
+      ...design,
+      productId: config.sourceProductId || categoryProduct?.id || String(design.productId || design.variantId),
+      userId: String(design.userId),
+      logoPlacement: config.logoPlacement || design.logoPlacement || 'FRONT',
+      hideEpackMark: config.hideEpackMark === true || design.hideEpackMark === true,
+      logoThumbnailUrl: config.logoThumbnailUrl || design.logoThumbnailUrl || '',
+      artworkThumbnailUrl: config.artworkThumbnailUrl || design.artworkThumbnailUrl || design.previewImageUrl || ''
+    };
+  }
+
+  function toFrontendOrder(order) {
+    return {
+      ...order,
+      status: order.status === 'SHIPPING' ? 'Shipping'
+        : order.status === 'COMPLETED' ? 'Completed'
+          : order.status
+    };
   }
 
   function readData() {
@@ -300,6 +695,11 @@
     return user;
   }
 
+  // ============================================================================
+  // [FEATURE: CHỨC NĂNG DASHBOARD XƯỞNG ĐỐI TÁC]
+  // [TECH-SPEC: Lấy/cập nhật hồ sơ theo workshop đã xác thực; không nhận workshop ownership từ client.]
+  // [FILES-SYNC: frontend/supplier-dashboard.html, frontend/js/dashboard.js, frontend/js/mockDb.js, backend/src/routes/workshops.js (đích)]
+  // ============================================================================
   function getSupplierProfile(user = window.EPackMockDb.getSession()) {
     window.EPackBusinessRules.auth.requireRole(user, ['Supplier']);
     const workshopId = String(user.businessInfo?.workshopId || user.id);
@@ -339,7 +739,7 @@
     const remoteRfqs = await getRemoteRfqs();
     const rfqs = remoteRfqs || readData().rfqs;
     const buyer = currentBuyer();
-    return rfqs.filter(rfq => rfq.userId === buyer.id);
+    return rfqs.filter(rfq => String(rfq.userId) === String(buyer.id));
   }
 
   async function getOpenRfqsForSupplier() {
@@ -375,48 +775,62 @@
     rules.validateRfq(rfqData);
     const config = await getConfig();
     if (isFeatureEnabled(config, 'USE_REAL_RFQ_API')) {
-      const request = {
-        buyerName: currentBuyer().fullName,
-        productId: rfqData.productId || '',
-        savedDesignId: rfqData.savedDesignId || '',
-        productName: rfqData.productName,
-        productCategory: rfqData.productCategory || rfqData.category || '',
-        minOrderQuantity: Number(rfqData.minOrderQuantity) || 0,
-        dimensions: {
-          length: Number(rfqData.dimensions?.length) || 0,
-          width: Number(rfqData.dimensions?.width) || 0,
-          height: Number(rfqData.dimensions?.height) || 0
-        },
-        material: rfqData.material || '',
-        finish: rfqData.finish || '',
-        quantity: Number(rfqData.quantity),
-        logoUrl: rfqData.logoUrl || '',
-        logoFileName: rfqData.logoFileName || '',
-        artworkFileUrl: rfqData.artworkFileUrl || '',
-        artworkFileName: rfqData.artworkFileName || '',
-        artworkThumbnailUrl: rfqData.artworkThumbnailUrl || '',
-        logoThumbnailUrl: rfqData.logoThumbnailUrl || '',
-        logoPlacement: rfqData.logoPlacement || 'FRONT',
-        hideEpackMark: rfqData.hideEpackMark === true,
-        removeEpackLogo: rfqData.removeEpackLogo === true,
-        neededBy: rfqData.neededBy || '',
-        notes: rfqData.notes || ''
-      };
-      try {
-        const rfq = await requestRfqApi(config.API_BASE_URL, '', {
-          method: 'POST',
-          body: JSON.stringify(request)
-        });
-        if (!isRfqRecord(rfq)) {
-          throw new Error('Backend RFQ API trả về yêu cầu không hợp lệ.');
+      const variant = await resolveVariant(rfqData.productId, rfqData.productCategory || rfqData.category);
+      if (!variant) throw new Error('Không tìm thấy biến thể sản phẩm Backend tương ứng để tạo RFQ.');
+      const result = await requestNode('/rfqs', {
+        method: 'POST',
+        body: {
+          ...rfqData,
+          variantId: variant.id,
+          savedDesignId: rfqData.savedDesignId || null,
+          quantity: Number(rfqData.quantity),
+          hideEpackMark: rfqData.hideEpackMark === true || rfqData.removeEpackLogo === true,
+          dimensions: rfqData.dimensions
         }
-        cacheRemoteRfqs([rfq]);
-        return rfq;
-      } catch (error) {
-        reportRfqFallback('POST', error);
-      }
+      });
+      if (!isRfqRecord(result)) throw new Error('Backend RFQ API trả về yêu cầu không hợp lệ.');
+      cacheRemoteRfqs([result]);
+      return result;
     }
     return createLocalRfq(rfqData);
+  }
+
+  async function saveDesign(design) {
+    if (!(await isApiFeatureEnabled('USE_REAL_RFQ_API'))) return null;
+    const variant = await resolveVariant(design.productId, design.productCategory);
+    if (!variant) throw new Error('Không tìm thấy biến thể Backend tương ứng để lưu thiết kế.');
+    const result = await requestNode('/rfqs/designs', {
+      method: 'POST',
+      body: {
+        variantId: variant.id,
+        name: design.name,
+        artworkFileUrl: design.artworkFileUrl || '',
+        previewImageUrl: design.previewImageUrl || design.artworkThumbnailUrl || '',
+        hideEpackMark: design.hideEpackMark === true,
+        config: {
+          ...(design.config || {}),
+          sourceProductId: design.productId,
+          logoPlacement: design.logoPlacement || design.config?.logoPlacement || 'FRONT',
+          hideEpackMark: design.hideEpackMark === true,
+          logoUrl: design.config?.logoUrl || '',
+          logoFileName: design.config?.logoFileName || '',
+          artworkFileName: design.config?.artworkFileName || '',
+          artworkThumbnailUrl: design.artworkThumbnailUrl || ''
+        }
+      }
+    });
+    const mapped = toFrontendDesign(result);
+    window.EPackMockDb?.saveSavedDesign?.(mapped);
+    return mapped;
+  }
+
+  async function getSavedDesigns() {
+    if (!(await isApiFeatureEnabled('USE_REAL_RFQ_API'))) return window.EPackStore?.getDesigns?.() || [];
+    const result = await requestNode('/rfqs/designs');
+    if (!Array.isArray(result.designs)) throw new Error('Backend trả về danh sách thiết kế không hợp lệ.');
+    const designs = result.designs.map(toFrontendDesign);
+    designs.forEach(design => window.EPackMockDb?.saveSavedDesign?.(design));
+    return designs;
   }
 
   async function createRfqs(rfqInputs) {
@@ -431,7 +845,18 @@
     return createLocalRfqs(rfqInputs);
   }
 
-  function submitBid(rfqId, bidData) {
+  async function submitBid(rfqId, bidData) {
+    if (await isApiFeatureEnabled('USE_REAL_RFQ_API')) {
+      const result = await requestNode(`/rfqs/${encodeURIComponent(rfqId)}/quotes`, {
+        method: 'POST',
+        body: {
+          unitPrice: Number(bidData.unitPrice),
+          leadTimeDays: Number(bidData.leadTimeDays),
+          notes: bidData.notes || ''
+        }
+      });
+      return result;
+    }
     const data = readData();
     const rfq = data.rfqs.find(item => item.id === rfqId);
     const supplier = currentSupplier();
@@ -442,7 +867,16 @@
     return bid;
   }
 
-  function acceptBid(rfqId, bidId) {
+  async function acceptBid(rfqId, bidId) {
+    if (await isApiFeatureEnabled('USE_REAL_RFQ_API')) {
+      const order = await requestNode(`/rfqs/${encodeURIComponent(rfqId)}/accept-quote`, {
+        method: 'POST',
+        body: { quoteId: bidId }
+      });
+      const mapped = toFrontendOrder(order);
+      remoteOrderCache = [mapped, ...remoteOrderCache.filter(item => item.id !== mapped.id)];
+      return mapped;
+    }
     const buyer = currentBuyer();
     const data = readData();
     const rfq = data.rfqs.find(item => item.id === rfqId);
@@ -457,7 +891,19 @@
     return order;
   }
 
-  function getOrders(role) {
+  // ============================================================================
+  // [FEATURE: CHỨC NĂNG DASHBOARD KHÁCH HÀNG]
+  // [TECH-SPEC: Lọc RFQ/order theo customer đã đăng nhập; dashboard chỉ hiển thị và không là nguồn trạng thái có thẩm quyền.]
+  // [FILES-SYNC: frontend/buyer-dashboard.html, frontend/js/dashboard.js, frontend/js/apiService.js, backend/src/routes/orders.js (đích)]
+  // ============================================================================
+  async function getOrders(role) {
+    if (await isApiFeatureEnabled('USE_REAL_RFQ_API')) {
+      const result = await requestNode('/orders');
+      if (!Array.isArray(result.orders)) throw new Error('Backend trả về danh sách đơn hàng không hợp lệ.');
+      remoteOrderCache = result.orders.map(toFrontendOrder);
+      lastOrderSummary = result.summary || null;
+      return remoteOrderCache;
+    }
     const orders = readData().orders;
     const user = window.EPackMockDb.getSession();
     if (role === 'supplier') {
@@ -469,21 +915,64 @@
       return [...orders, ...(window.EPackStore?.getOrders() || [])];
     }
     const buyer = currentBuyer();
+    const addPendingPayment = order => ({
+      ...order,
+      pendingPayment: window.EPackMockDb.getPendingPaymentForOrder?.(order.id) || null
+    });
     return [
-      ...orders.filter(order => order.userId === buyer.id),
-      ...(window.EPackStore?.getOrders() || []).filter(order => order.userId === buyer.id)
+      ...orders.filter(order => order.userId === buyer.id).map(addPendingPayment),
+      ...(window.EPackStore?.getOrders() || []).filter(order => order.userId === buyer.id).map(addPendingPayment)
     ];
   }
 
   function getOrderById(orderId) {
     const user = window.EPackMockDb.getSession();
     if (!user) return null;
-    const order = readData().orders.find(item => item.id === orderId) || null;
+    const order = remoteOrderCache.find(item => String(item.id) === String(orderId))
+      || readData().orders.find(item => String(item.id) === String(orderId))
+      || null;
     if (!order) return null;
     if (user.role === 'Admin') return order;
-    if (user.role === 'Customer' && order.userId === user.id) return order;
+    if (user.role === 'Customer' && String(order.userId) === String(user.id)) return order;
     if (user.role === 'Supplier' && order.workshopId === String(user.businessInfo?.workshopId || user.id)) return order;
     return null;
+  }
+
+  async function createGatewayPayment(input) {
+    return requestNode('/payments/create', { method: 'POST', body: input });
+  }
+
+  async function resumePendingPayment(transactionRef) {
+    return requestNode('/payments/resume', {
+      method: 'POST',
+      body: { transactionRef }
+    });
+  }
+
+  async function confirmDemoPayment(transactionRef, success) {
+    const result = await requestNode('/payments/demo-confirm', {
+      method: 'POST',
+      body: { transactionRef, success: success === true }
+    });
+    if (result.order) {
+      const mapped = toFrontendOrder(result.order);
+      remoteOrderCache = remoteOrderCache.map(item => item.id === mapped.id ? mapped : item);
+      result.order = mapped;
+    }
+    return result;
+  }
+
+  async function verifyPayment(callbackParams) {
+    const result = await requestNode('/payments/verify', {
+      method: 'POST',
+      body: callbackParams
+    });
+    if (result.order) {
+      const mapped = toFrontendOrder(result.order);
+      remoteOrderCache = [mapped, ...remoteOrderCache.filter(item => item.id !== mapped.id)];
+      result.order = mapped;
+    }
+    return result;
   }
 
   function updateOrderPaymentStatus(orderId, paymentStatus, isSuccess, paymentAmount, voucherUsageApplied) {
@@ -501,7 +990,56 @@
     return true;
   }
 
-  function updateOrderStatus(orderId, newStatus) {
+  async function createCatalogOrder(input) {
+    if (await isApiFeatureEnabled('USE_REAL_RFQ_API')) {
+      const catalog = await getPricingCatalog({ force: true });
+      const items = await Promise.all(input.items.map(async item => {
+        const product = window.EPackStore?.getProduct(item.productId);
+        const variant = await resolveVariant(item.productId, product?.category);
+        if (!variant) throw new Error('Không tìm thấy biến thể Backend tương ứng để tạo đơn hàng.');
+        return {
+          variantId: variant.id,
+          quantity: item.quantity,
+          savedDesignId: item.savedDesignId || item.config?.savedDesignId || null,
+          config: {
+            ...(item.config || {}),
+            dimensions: item.config?.dimensions || product?.dimensions,
+            material: item.config?.material || product?.material,
+            finish: item.config?.finish || product?.finish,
+            hideEpackMark: item.config?.hideEpackMark === true || item.config?.removeEpackLogo === true
+          }
+        };
+      }));
+      if (!catalog) throw new Error('Không thể tải catalog để tạo đơn hàng.');
+      const order = await requestNode('/orders/from-catalog', {
+        method: 'POST',
+        body: {
+          items,
+          voucherCode: input.voucherCode || '',
+          notes: input.notes || '',
+          shippingAddressId: input.shippingAddressId || null
+        }
+      });
+      const mappedOrder = toFrontendOrder(order);
+      remoteOrderCache = [mappedOrder, ...remoteOrderCache.filter(item => item.id !== mappedOrder.id)];
+      return mappedOrder;
+    }
+    return null;
+  }
+
+  async function updateOrderStatus(orderId, newStatus) {
+    if (await isApiFeatureEnabled('USE_REAL_RFQ_API')) {
+      const status = newStatus === 'Shipping' ? 'SHIPPING'
+        : newStatus === 'Completed' ? 'COMPLETED'
+          : String(newStatus).toUpperCase();
+      const updated = await requestNode(`/orders/${encodeURIComponent(orderId)}/status`, {
+        method: 'PATCH',
+        body: { status }
+      });
+      const mapped = toFrontendOrder(updated);
+      remoteOrderCache = remoteOrderCache.map(order => order.id === mapped.id ? mapped : order);
+      return mapped;
+    }
     const supplier = currentSupplier();
     const data = readData();
     const order = data.orders.find(item => item.id === orderId);
@@ -511,7 +1049,55 @@
     return order;
   }
 
-  function approveOrderArtwork(orderId, fileInfo) {
+  async function cancelOrder(orderId) {
+    if (await isApiFeatureEnabled('USE_REAL_RFQ_API')) {
+      const updated = await requestNode(`/orders/${encodeURIComponent(orderId)}/cancel`, {
+        method: 'PATCH',
+        body: {}
+      });
+      const mapped = toFrontendOrder(updated);
+      remoteOrderCache = remoteOrderCache.map(order => order.id === mapped.id ? mapped : order);
+      return mapped;
+    }
+
+    const user = currentBuyer();
+    const data = readData();
+    let order = data.orders.find(item => String(item.id) === String(orderId));
+    let isWorkflowOrder = Boolean(order);
+    const storeOrders = isWorkflowOrder ? null : window.EPackStore?.getOrders() || [];
+    if (!order) order = storeOrders.find(item => String(item.id) === String(orderId));
+    if (!order || String(order.userId) !== String(user.id)) {
+      throw new Error('Không tìm thấy đơn hàng thuộc tài khoản của bạn.');
+    }
+    if (!['Accepted', 'AwaitingPayment'].includes(order.status)
+      || ['paid', 'deposited'].includes(String(order.paymentStatus || '').toLowerCase())) {
+      throw new Error('Chỉ có thể hủy đơn hàng chưa thanh toán.');
+    }
+    if (window.EPackMockDb.hasPendingPaymentForOrder?.(order.id)) {
+      throw new Error('Đơn hàng đang có giao dịch thanh toán cần xử lý. Hãy hủy giao dịch tại VNPay trước khi hủy đơn.');
+    }
+
+    order.status = 'Cancelled';
+    if (isWorkflowOrder) writeData(data);
+    else window.EPackStore.saveOrders(storeOrders);
+    return order;
+  }
+
+  async function approveOrderArtwork(orderId, fileInfo) {
+    if (await isApiFeatureEnabled('USE_REAL_RFQ_API')) {
+      const preflight = rules.runMockPreflightCheck(fileInfo);
+      const result = ['PASSED', 'ERROR_RGB', 'ERROR_BLEED'].includes(preflight.status)
+        ? preflight.status
+        : 'ERROR_BLEED';
+      const updated = await requestNode(`/orders/${encodeURIComponent(orderId)}/preflight`, {
+        method: 'PATCH',
+        body: { result, notes: preflight.notes || '' }
+      });
+      const mapped = toFrontendOrder(updated);
+      remoteOrderCache = remoteOrderCache.map(order => order.id === mapped.id ? mapped : order);
+      if (result !== 'PASSED') throw new Error(preflight.notes || 'File in chưa đạt kiểm tra preflight.');
+      return mapped;
+    }
     const user = window.EPackMockDb.getSession();
     window.EPackBusinessRules.auth.requireRole(user, ['Supplier', 'Admin']);
     const data = readData();
@@ -559,6 +1145,69 @@
     return window.EPackMockDb.saveWorkshopProfile(supplier.workshopId, savedProfile);
   }
 
+  async function getSupplierPaymentInfo() {
+    if (await isApiFeatureEnabled('USE_REAL_RFQ_API')) {
+      return requestNode('/workshops/me/payment');
+    }
+    const user = window.EPackMockDb.getSession();
+    window.EPackBusinessRules.auth.requireRole(user, ['Supplier']);
+    return window.EPackMockDb.getWorkshopPaymentInfo(user.businessInfo?.workshopId || user.id);
+  }
+
+  async function saveSupplierPaymentInfo(paymentInfo) {
+    if (await isApiFeatureEnabled('USE_REAL_RFQ_API')) {
+      return requestNode('/workshops/me/payment', { method: 'PUT', body: paymentInfo });
+    }
+    const user = window.EPackMockDb.getSession();
+    window.EPackBusinessRules.auth.requireRole(user, ['Supplier']);
+    return window.EPackMockDb.saveWorkshopPaymentInfo(
+      user.businessInfo?.workshopId || user.id,
+      paymentInfo
+    );
+  }
+
+  async function getSupplierProducts() {
+    if (await isApiFeatureEnabled('USE_REAL_RFQ_API')) {
+      return requestNode('/workshops/me/products');
+    }
+    const user = window.EPackMockDb.getSession();
+    window.EPackBusinessRules.auth.requireRole(user, ['Supplier']);
+    return window.EPackMockDb.getSupplierProducts(user.businessInfo?.workshopId || user.id);
+  }
+
+  async function createSupplierProduct(product) {
+    if (await isApiFeatureEnabled('USE_REAL_RFQ_API')) {
+      return requestNode('/workshops/me/products', { method: 'POST', body: product });
+    }
+    const user = window.EPackMockDb.getSession();
+    window.EPackBusinessRules.auth.requireRole(user, ['Supplier']);
+    return { product: window.EPackMockDb.createSupplierProduct(
+      user.businessInfo?.workshopId || user.id,
+      product
+    ) };
+  }
+
+  async function updateSupplierProduct(productId, product) {
+    if (await isApiFeatureEnabled('USE_REAL_RFQ_API')) {
+      return requestNode(`/workshops/me/products/${encodeURIComponent(productId)}`, {
+        method: 'PUT',
+        body: product
+      });
+    }
+    const user = window.EPackMockDb.getSession();
+    window.EPackBusinessRules.auth.requireRole(user, ['Supplier']);
+    return { product: window.EPackMockDb.updateSupplierProduct(
+      user.businessInfo?.workshopId || user.id,
+      productId,
+      product
+    ) };
+  }
+
+  // ============================================================================
+  // [FEATURE: CHỨC NĂNG TRỢ LÝ AI HYBRID CHATBOT]
+  // [TECH-SPEC: POST message/history tới /api/chat, yêu cầu reply hợp lệ; API key chỉ thuộc Node server.]
+  // [FILES-SYNC: frontend/js/chatService.js, frontend/js/apiService.js, backend/src/routes/chat.js (đích)]
+  // ============================================================================
   async function sendChatMessage(message, history, apiUrl, signal) {
     if (!apiUrl) throw new Error('API_BASE_URL chưa được cấu hình.');
     const response = await fetch(`${apiUrl.replace(/\/+$/, '')}/chat`, {
@@ -567,13 +1216,42 @@
       body: JSON.stringify({ message, history }),
       signal
     });
-    if (!response.ok) throw new Error(`ASP.NET chat API trả về HTTP ${response.status}.`);
+    if (!response.ok) throw new Error(`Node chat API trả về HTTP ${response.status}.`);
     const result = await response.json();
-    if (typeof result.reply !== 'string' || !result.reply.trim()) throw new Error('ASP.NET chat API trả về reply không hợp lệ.');
+    if (typeof result.reply !== 'string' || !result.reply.trim()) throw new Error('Node chat API trả về reply không hợp lệ.');
     return { reply: result.reply, actions: Array.isArray(result.actions) ? result.actions : [] };
   }
 
   window.EPackApiService = {
+    login,
+    register,
+    isApiFeatureEnabled,
+    getAdminProducts,
+    createAdminProduct,
+    updateAdminProduct,
+    deleteAdminProduct,
+    getAdminSiteContent,
+    updateAdminSiteContent,
+    getMerchantPaymentProfile,
+    getAdminMerchantPaymentProfile,
+    saveAdminMerchantPaymentProfile,
+    getPublicSiteContent,
+    uploadAdminProductImage,
+    deleteAdminProductImage,
+    resolveAdminProductImageUrl,
+    syncCatalogProductsToStore,
+    getAdminUsers,
+    resetAdminUserPassword,
+    deactivateAdminUser,
+    getPricingCatalog,
+    calculateRemotePrice,
+    calculateProductPrice,
+    getActiveVouchers,
+    validateVoucher,
+    saveDesign,
+    getSavedDesigns,
+    resolveVariant,
+    isApiFeatureEnabled,
     getRfqsByBuyer,
     getOpenRfqsForSupplier,
     createRfq,
@@ -582,17 +1260,35 @@
     acceptBid,
     getOrders,
     getOrderById,
+    createCatalogOrder,
+    createGatewayPayment,
+    resumePendingPayment,
+    confirmDemoPayment,
+    verifyPayment,
     updateOrderPaymentStatus,
     updateOrderStatus,
+    cancelOrder,
     approveOrderArtwork,
     getSupplierProfile,
     saveSupplierProfile,
+    getSupplierPaymentInfo,
+    saveSupplierPaymentInfo,
+    getSupplierProducts,
+    createSupplierProduct,
+    updateSupplierProduct,
     sendChatMessage,
     getAdminDashboardData,
     approveProductionOrders,
     orderStatuses: ORDER_STATUSES.slice(),
     statusLabels: { ...STATUS_LABELS }
   };
+
+  syncCatalogProductsToStore().catch(error => {
+    console.error('E-PACK: Không thể đồng bộ catalog sản phẩm từ Backend.', error);
+    window.dispatchEvent(new CustomEvent('epack:integration-fallback', {
+      detail: { module: 'products', operation: 'catalog-sync', error }
+    }));
+  });
 
   window.addEventListener('storage', event => {
     if (event.key !== STORAGE_KEY || event.newValue === null) return;

@@ -6,11 +6,18 @@ frontend/js/config.js
 !.env.example
 appsettings.Development.json
 **/appsettings.Development.json
+**/appsettings.json
 **/appsettings.*.json
+**/node_modules/
+backend/.env
+backend/uploads/
+backend-legacy/
 backend/bin/
 backend/obj/
 .vs/
 **/bin/
 **/obj/
 # Bỏ qua tuyệt đối tài liệu nội bộ
-docs/
+docs/*
+!docs/guide.md
+!docs/thuyetminh.md

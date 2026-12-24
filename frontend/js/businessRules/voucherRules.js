@@ -1,3 +1,8 @@
+// ============================================================================
+// [FEATURE: CHỨC NĂNG VOUCHER & TÍNH GIÁ]
+// [TECH-SPEC: Chọn tối đa 3 campaign active ngẫu nhiên; áp mã kiểm tra hạn, stock, user cap và điều kiện đơn trước khi tính discount.]
+// [FILES-SYNC: frontend/js/data/vouchers.js, frontend/js/store.js, frontend/checkout.html, backend/src/services/voucherService.js (đích)]
+// ============================================================================
 (function () {
   function getCampaigns() {
     return Array.isArray(window.VOUCHER_CAMPAIGNS) ? window.VOUCHER_CAMPAIGNS : [];

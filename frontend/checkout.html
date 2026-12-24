@@ -12,6 +12,11 @@
 </head>
 <body>
   <div id="siteHeader"></div>
+  <!-- ============================================================================
+  [FEATURE: CHỨC NĂNG ĐĂNG KÝ, ĐĂNG NHẬP & PHÂN QUYỀN GUEST]
+  [TECH-SPEC: Guest có thể chuẩn bị giỏ nhưng checkout phải gọi requireAuthenticated; Server không tin session/client fields.]
+  [FILES-SYNC: frontend/checkout.html, frontend/js/app.js, frontend/js/businessRules/authRules.js, backend/src/routes/auth.js (đích)]
+  ============================================================================ -->
   <main class="wrap">
     <header class="page-head"><span class="eyebrow"><i></i> Đơn hàng của bạn</span><h1>Giỏ hàng &amp; gửi yêu cầu</h1><p>Kiểm tra quy cách tùy chỉnh, áp dụng voucher và gửi yêu cầu tới xưởng.</p></header>
     <div id="checkoutSuccess" class="panel" style="margin-bottom:20px;background:var(--mint);border-color:var(--mint-line)" hidden></div>
@@ -28,17 +33,34 @@
         <div class="summary-line"><span>Tạm tính</span><strong id="subtotal"></strong></div>
         <div class="summary-line" id="logoRemovalLine" hidden><span>Phụ phí bỏ logo E-PACK (White-label)</span><strong id="logoRemovalAmount"></strong></div>
         <div class="summary-line" id="discountLine" hidden><span>Ưu đãi</span><strong id="discountAmount" style="color:var(--green-ink)"></strong></div>
+        <!-- ============================================================================
+        [FEATURE: CHỨC NĂNG VOUCHER & TÍNH GIÁ]
+        [TECH-SPEC: Hiển thị tối đa 3 voucher gợi ý; áp mã cần kiểm tra điều kiện, lượt còn lại và hạn mức user.]
+        [FILES-SYNC: frontend/checkout.html, frontend/js/businessRules/voucherRules.js, frontend/js/store.js, backend/src/routes/vouchers.js (đích)]
+        ============================================================================ -->
         <div class="voucher-row"><input id="voucherInput" aria-label="Mã voucher" placeholder="Nhập mã voucher"><button class="btn btn-outline btn-small" id="applyVoucher" type="button">Áp dụng</button></div>
         <div id="voucherSuggestions" class="voucher-suggestions" aria-label="Voucher gợi ý"></div>
         <p id="voucherMessage" class="small" role="status" style="min-height:16px;margin:0"></p>
         <div class="summary-line total"><span>Tổng dự kiến</span><strong id="grandTotal"></strong></div>
         <p class="muted small">Giá tham khảo, xưởng sẽ xác nhận sau khi nhận yêu cầu.</p>
+        <!-- ============================================================================
+        [FEATURE: VNPAY SANDBOX]
+        [TECH-SPEC: Backend ký yêu cầu VNPay và xác minh chữ ký kết quả thanh toán.]
+        [FILES-SYNC: frontend/checkout.html, frontend/js/businessRules/paymentRules.js, frontend/js/paymentModal.js, backend/src/routes/payments.js (đích)]
+        ============================================================================ -->
         <form class="form-stack" id="checkoutForm">
-          <label class="field"><span>Cổng thanh toán mô phỏng</span><select id="paymentProvider" name="paymentProvider"><option value="MOMO">MoMo Business</option><option value="VNPAY">VNPay QR</option></select></label>
+          <p class="muted small"><strong>Thanh toán qua VNPay.</strong> Nếu Backend chưa cấu hình VNPay, hệ thống chỉ chạy mô phỏng demo.</p>
+          <section class="merchant-payment-profile" aria-label="Hồ sơ nhận thanh toán E-PACK">
+            <strong id="merchantBusinessName">Đang tải đơn vị nhận thanh toán...</strong>
+            <span>Người đại diện: <span id="merchantRepresentativeName"></span></span>
+            <span>Liên hệ: <span id="merchantContactDetails"></span></span>
+            <span>Tài khoản mẫu: <span id="merchantBankDetails"></span></span>
+            <p id="merchantProfileStatus" role="status">Thông tin demo; không phải tài khoản quyết toán thật.</p>
+          </section>
           <label class="field"><span>Hình thức thanh toán</span><select id="paymentType" name="paymentType"><option value="deposit">Đặt cọc 50%</option><option value="full">Thanh toán 100%</option></select></label>
           <p class="muted small">Thanh toán tại đây dùng tổng giá dự kiến để minh họa; chỉ thanh toán đơn đã được xưởng xác nhận trong giao dịch thực tế.</p>
-          <label class="field"><span>Họ tên</span><input id="customerName" name="name" required autocomplete="name" placeholder="Tên người liên hệ"></label>
-          <label class="field"><span>Email hoặc số điện thoại</span><input id="customerContact" name="contact" required autocomplete="email" placeholder="ban@thuonghieu.vn"></label>
+          <label class="field"><span>Họ tên người liên hệ</span><input id="customerName" name="name" required autocomplete="name" placeholder="Tên người liên hệ"></label>
+          <label class="field"><span>Email hoặc số điện thoại</span><input id="customerContact" name="contact" required autocomplete="email" placeholder="Email hoặc số điện thoại liên hệ"></label>
           <label class="field"><span>Địa chỉ nhận hàng / ghi chú</span><textarea id="customerAddress" name="address" placeholder="Tỉnh/thành, quận/huyện hoặc ghi chú giao hàng"></textarea></label>
           <button class="btn btn-primary" type="submit" name="checkoutAction" value="rfq">Gửi yêu cầu báo giá →</button>
           <button class="btn btn-outline" type="submit" name="checkoutAction" value="pay">Mua mẫu có giá cố định &amp; thanh toán</button>
@@ -47,24 +69,74 @@
     </div>
   </main>
   <div id="siteFooter"></div><div id="aiWidget"></div>
-  <script src="js/businessRules/authRules.js"></script><script src="js/businessRules/pricingRules.js"></script><script src="js/businessRules/rfqOrderRules.js"></script><script src="js/businessRules/matchingRules.js"></script><script src="js/businessRules/paymentRules.js"></script><script src="js/data/vouchers.js"></script><script src="js/businessRules/voucherRules.js"></script><script src="js/businessRules/index.js"></script><script src="js/mockDb.js"></script><script src="js/store.js"></script><script src="js/app.js"></script><script src="js/apiService.js"></script><script src="js/paymentModal.js"></script>
+  <script src="js/businessRules/authRules.js"></script><script src="js/businessRules/pricingRules.js"></script><script src="js/businessRules/rfqOrderRules.js"></script><script src="js/businessRules/matchingRules.js"></script><script src="js/businessRules/paymentRules.js"></script><script src="js/data/vouchers.js"></script><script src="js/businessRules/voucherRules.js"></script><script src="js/businessRules/index.js"></script><script src="js/mockDb.js?v=20261222.1"></script><script src="js/store.js"></script><script src="js/app.js"></script><script src="js/apiService.js?v=20261222.1"></script><script src="js/paymentModal.js"></script>
   <script>
     (function(){
       const store=window.EPackStore,ui=window.EPackUI;
       const $=id=>document.getElementById(id);
       let voucherCode='';
-      const suggestedVouchers=window.EPackBusinessRules.voucher.getRandomActiveVouchers(3);
-      $('voucherSuggestions').innerHTML=suggestedVouchers.map(voucher=>`<button class="voucher-chip" type="button" data-suggest-voucher="${ui.escape(voucher.code)}">${ui.escape(voucher.code)}</button>`).join('');
-      function render(){
+      let renderToken=0,voucherValidationToken=0,voucherValidationTimer=0;
+      let merchantPaymentProfile=null;
+      function renderMerchantPaymentProfile(profile){
+        $('merchantBusinessName').textContent=profile.businessName;
+        $('merchantRepresentativeName').textContent=profile.representativeName;
+        $('merchantContactDetails').textContent=`${profile.contactEmail} · ${profile.contactPhone}`;
+        $('merchantBankDetails').textContent=`${profile.bankName} · ${profile.accountHolder} · ${profile.accountNumber}`;
+      }
+      function applyMerchantPaymentProfile(profile,previousProfile=null){
+        const nameCanUpdate=!previousProfile||$('customerName').value===previousProfile.representativeName;
+        const contactCanUpdate=!previousProfile
+          ||$('customerContact').value===(previousProfile.contactEmail||previousProfile.contactPhone);
+        merchantPaymentProfile=profile;
+        renderMerchantPaymentProfile(profile);
+        if(nameCanUpdate)$('customerName').value=profile.representativeName;
+        if(contactCanUpdate)$('customerContact').value=profile.contactEmail||profile.contactPhone;
+      }
+      async function loadMerchantPaymentProfile(){
+        const previousProfile=merchantPaymentProfile;
+        try{
+          const profile=await window.EPackApiService.getMerchantPaymentProfile();
+          applyMerchantPaymentProfile(profile,previousProfile);
+          $('merchantProfileStatus').textContent='Hồ sơ E-PACK mẫu · VNPay Sandbox · Không phát sinh chuyển khoản thật.';
+        }catch(error){
+          console.warn('E-PACK: Không tải được hồ sơ nhận thanh toán; giữ hồ sơ mẫu tại trình duyệt.',error);
+          $('merchantProfileStatus').textContent='Không kết nối được hồ sơ trên máy chủ; đang dùng hồ sơ mẫu cục bộ. Giao dịch vẫn cần Backend.';
+        }
+      }
+      function restoreMerchantContactDefaults(){
+        $('customerName').value=merchantPaymentProfile?.representativeName||'';
+        $('customerContact').value=merchantPaymentProfile?.contactEmail||merchantPaymentProfile?.contactPhone||'';
+        $('customerAddress').value='';
+      }
+      function buildCustomerNote(){
+        const name=$('customerName').value.trim();
+        const contact=$('customerContact').value.trim();
+        const address=$('customerAddress').value.trim();
+        return `Người liên hệ: ${name} · Liên hệ: ${contact}${address?` · Giao hàng/ghi chú: ${address}`:''}`;
+      }
+      async function loadVoucherSuggestions(){
+        try{
+          const remote=await window.EPackApiService.getActiveVouchers({limit:3,random:true});
+          const vouchers=remote||window.EPackBusinessRules.voucher.getRandomActiveVouchers(3);
+          $('voucherSuggestions').innerHTML=vouchers.map(voucher=>`<button class="voucher-chip" type="button" data-suggest-voucher="${ui.escape(voucher.code)}">${ui.escape(voucher.code)}</button>`).join('');
+        }catch(error){
+          $('voucherSuggestions').replaceChildren();
+          ui.toast(error.message,true);
+        }
+      }
+      async function render(){
+        const requestToken=++renderToken;
         const cart=store.getCart();
         const container=$('cartItems');
         if(!cart.length){
           container.innerHTML='<div class="empty-state"><h2 style="font-size:20px">Giỏ hàng đang trống</h2><p>Khám phá thư viện để chọn mẫu bao bì và cấu hình theo nhu cầu.</p><a class="btn btn-primary" href="category.html">Tìm mẫu bao bì</a></div>';
         }else{
-          container.innerHTML=cart.map(item=>{
+          const prices=await Promise.all(cart.map(item=>store.pricingAsync(item)));
+          if(requestToken!==renderToken)return;
+          container.innerHTML=cart.map((item,index)=>{
             const product=store.getProduct(item.productId);
             if(!product)return '';
-            const price=store.pricing(item);
+            const price=prices[index];
             const config=item.config||{};
             const logoData=config.logoThumbnailUrl||(config.logoName?(store.getLogos().find(saved=>saved.name===config.logoName&&saved.productId===item.productId)||{}).data:'');
             const previewImage=config.artworkThumbnailUrl||logoData;
@@ -74,7 +146,7 @@
               <div><h3>${ui.escape(product.name)}</h3>
                 <p>Kích thước: ${(config.dimensions||product.dimensions).map(ui.escape).join(' × ')} mm · ${ui.escape(config.material||product.material)} · ${ui.escape(config.finish||product.finish)}</p>
                 <p>${preview} ${config.logoName?`Logo: ${ui.escape(config.logoName)}`:'Chưa đính kèm logo'} · ${config.hideEpackMark||config.removeEpackLogo?'Đã chọn White-label':'Powered by E-PACK'}</p>
-                <div class="quantity-control"><button type="button" data-quantity="-500" aria-label="Giảm số lượng">−</button><input type="number" min="500" step="500" value="${Number(item.quantity)}" data-quantity-input aria-label="Số lượng"><button type="button" data-quantity="500" aria-label="Tăng số lượng">+</button><button type="button" class="btn btn-quiet btn-small" data-remove-item>Xóa</button></div>
+                <div class="quantity-control"><button type="button" data-quantity="-500" aria-label="Giảm số lượng">−</button><input type="number" min="${Math.max(500,Number(product.minOrderQuantity)||0)}" step="500" value="${Number(item.quantity)}" data-quantity-input aria-label="Số lượng"><button type="button" data-quantity="500" aria-label="Tăng số lượng">+</button><button type="button" class="btn btn-quiet btn-small" data-remove-item>Xóa</button></div>
                 <span class="muted small">${ui.money(price.unit)} / sản phẩm</span>
               </div>
               <div class="cart-item-total">${ui.money(price.total)}</div>
@@ -82,17 +154,18 @@
           }).join('');
           if(!container.innerHTML)container.innerHTML='<div class="empty-state">Mẫu trong giỏ không còn được bán. Vui lòng chọn mẫu khác.</div>';
         }
-        updateSummary();
+        await updateSummary();
       }
-      function updateSummary(){
+      async function updateSummary(){
         const cart=store.getCart();
-        const productsTotal=cart.reduce((sum,item)=>sum+store.pricing(item).total,0);
-        const sub=store.subtotal();
+        const prices=await Promise.all(cart.map(item=>store.pricingAsync(item)));
+        const productsTotal=prices.reduce((sum,price)=>sum+Number(price.total||0),0);
+        const sub=await store.subtotalAsync();
         $('subtotal').textContent=ui.money(productsTotal);
         const hasLogoRemoval=cart.some(item=>item.config?.hideEpackMark||item.config?.removeEpackLogo);
         $('logoRemovalLine').hidden=!hasLogoRemoval;
         $('logoRemovalAmount').textContent=ui.money(window.EPackBusinessRules.pricing.LOGO_REMOVAL_FEE);
-        let result=voucherCode?store.applyVoucher(voucherCode,sub):{valid:true,discount:0,total:sub};
+        let result=voucherCode?await store.applyVoucherAsync(voucherCode,sub):{valid:true,discount:0,total:sub};
         if(voucherCode&&!result.valid){
           voucherCode='';
           $('voucherMessage').textContent=result.message;
@@ -106,27 +179,38 @@
         $('discountAmount').textContent=`−${ui.money(result.discount)}`;
         $('grandTotal').textContent=ui.money(result.total);
       }
-      function applyEnteredVoucher(){
+      async function applyEnteredVoucher(){
+        const requestToken=++voucherValidationToken;
         const code=$('voucherInput').value.trim();
         if(!code){
           voucherCode='';
           $('voucherMessage').textContent='';
-          updateSummary();
+          await updateSummary();
           return;
         }
-        const result=store.applyVoucher(code);
+        try{
+        const amount=await store.subtotalAsync();
+        const result=await store.applyVoucherAsync(code,amount);
+        if(requestToken!==voucherValidationToken)return;
         if(!result.valid){
           voucherCode='';
           $('voucherMessage').textContent=result.message;
           $('voucherMessage').style.color='var(--danger)';
-          updateSummary();
+          await updateSummary();
           return;
         }
         voucherCode=code.toUpperCase();
-        updateSummary();
+        await updateSummary();
+        }catch(error){
+          if(requestToken===voucherValidationToken){
+            voucherCode='';
+            $('voucherMessage').textContent=error.message;
+            $('voucherMessage').style.color='var(--danger)';
+          }
+        }
       }
-      async function beginPayment(order,provider,paymentType){
-        const request=await window.EPackBusinessRules.payment.createPaymentRequest(order,provider,paymentType);
+      async function beginPayment(order,paymentType){
+        const request=await window.EPackBusinessRules.payment.createPaymentRequest(order,paymentType);
         const result=await window.EPackBusinessRules.payment.initiatePaymentGateway(request);
         if(result?.isSuccess){
           const button=$(`checkoutSuccess`).querySelector(`[data-checkout-order-payment="${CSS.escape(order.id)}"]`);
@@ -137,9 +221,9 @@
       $('checkoutSuccess').addEventListener('click',async event=>{
         const button=event.target.closest('[data-checkout-order-payment]');
         if(!button)return;
-        const order=store.getOrderById(button.dataset.checkoutOrderPayment);
+        const order=window.EPackApiService.getOrderById(button.dataset.checkoutOrderPayment)||store.getOrderById(button.dataset.checkoutOrderPayment);
         if(!order){ui.toast('Không tìm thấy đơn hàng cần thanh toán.',true);return;}
-        try{await beginPayment(order,$('paymentProvider').value,$('paymentType').value);}
+        try{await beginPayment(order,$('paymentType').value);}
         catch(error){ui.toast(error.message,true);}
       });
       $('cartItems').addEventListener('click',event=>{
@@ -149,17 +233,26 @@
         if(!item)return;
         if(event.target.closest('[data-remove-item]'))store.removeCartItem(item.id);
         else if(event.target.closest('[data-quantity]'))store.updateCartItem(item.id,item.quantity+Number(event.target.closest('[data-quantity]').dataset.quantity));
-        render();
+        void render().catch(error=>ui.toast(error.message,true));
       });
       $('cartItems').addEventListener('change',event=>{
         if(!event.target.matches('[data-quantity-input]'))return;
         const row=event.target.closest('[data-cart-item]');
         const item=store.getCart().find(entry=>entry.id===row.dataset.cartItem);
-        if(item){store.updateCartItem(item.id,event.target.value);render();}
+        if(item){
+          if(!event.target.validity.valid){
+            event.target.value=item.quantity;
+            ui.toast('Vui lòng nhập số lượng hợp lệ theo số lượng tối thiểu của mẫu.',true);
+            return;
+          }
+          store.updateCartItem(item.id,event.target.value);
+          void render().catch(error=>ui.toast(error.message,true));
+        }
       });
       $('applyVoucher').addEventListener('click',applyEnteredVoucher);
       $('voucherInput').addEventListener('input',()=>{
-        applyEnteredVoucher();
+        window.clearTimeout(voucherValidationTimer);
+        voucherValidationTimer=window.setTimeout(()=>{void applyEnteredVoucher();},350);
       });
       $('voucherSuggestions').addEventListener('click',event=>{
         const button=event.target.closest('[data-suggest-voucher]');
@@ -173,9 +266,8 @@
           const action=event.submitter?.value||'rfq';
           if(action==='rfq'){
             if(voucherCode)throw new Error('Voucher chưa thể áp dụng trước khi xưởng xác nhận báo giá. Hãy xóa mã voucher hoặc chọn mua mẫu có giá cố định.');
-            const cart=store.getCart();
-            if(!cart.length)throw new Error('Giỏ hàng đang trống.');
-            const customerNote=`Liên hệ: ${$('customerContact').value.trim()}${$('customerAddress').value.trim()?` · Giao hàng/ghi chú: ${$('customerAddress').value.trim()}`:''}`;
+            const cart=store.validateCart();
+            const customerNote=buildCustomerNote();
             const rfqs=await window.EPackApiService.createRfqs(cart.map(item=>{
               const product=store.getProduct(item.productId);
               if(!product)throw new Error('Một sản phẩm trong giỏ không còn tồn tại.');
@@ -205,28 +297,39 @@
             store.clearCart();
             $('checkoutSuccess').hidden=false;
             $('checkoutSuccess').innerHTML=`<strong>Đã gửi ${rfqs.length} yêu cầu báo giá:</strong> ${rfqs.map(rfq=>ui.escape(rfq.id)).join(', ')}. Theo dõi phản hồi trong <a class="link-green" href="buyer-dashboard.html#buyer-rfqs">Dashboard khách hàng</a>.`;
-            $('checkoutForm').reset();$('customerName').value=store.getProfile().name==='Khách hàng E-PACK'?'':store.getProfile().name||'';$('customerContact').value=store.getProfile().email||store.getProfile().phone||'';
+            $('checkoutForm').reset();restoreMerchantContactDefaults();
             render();
             return;
           }
-          const paymentProvider=$('paymentProvider').value;
           const paymentType=$('paymentType').value;
-          const order=store.checkout({customer:$('customerName').value.trim(),contact:$('customerContact').value.trim(),address:$('customerAddress').value.trim(),voucherCode});
+          const cart=store.validateCart();
+          const customerNote=buildCustomerNote();
+          const order=await window.EPackApiService.createCatalogOrder({
+            items:cart.map(item=>({
+              productId:item.productId,
+              quantity:item.quantity,
+              savedDesignId:item.config?.savedDesignId||'',
+              config:item.config||{}
+            })),
+            voucherCode,
+            notes:customerNote
+          })||store.checkout({customer:$('customerName').value.trim(),contact:$('customerContact').value.trim(),address:$('customerAddress').value.trim(),voucherCode});
+          if(order.sourceType==='catalog')store.clearCart();
           $('checkoutSuccess').hidden=false;
           $('checkoutSuccess').innerHTML=`<strong>Đã tạo đơn mua mẫu ${ui.escape(order.id)}.</strong> Tổng ${ui.money(order.totalAmount)} · Theo dõi trong <a class="link-green" href="buyer-dashboard.html#buyer-orders">Dashboard khách hàng</a> hoặc tiếp tục thanh toán. <button class="btn btn-outline btn-small" type="button" data-checkout-order-payment="${ui.escape(order.id)}">Mở thanh toán cho đơn này</button>`;
-          $('checkoutForm').reset();voucherCode='';$('voucherInput').value='';render();
+          $('checkoutForm').reset();restoreMerchantContactDefaults();voucherCode='';$('voucherInput').value='';render();
           if(event.submitter?.value==='pay'){
-            await beginPayment(order,paymentProvider,paymentType);
+            await beginPayment(order,paymentType);
           }
         }catch(error){ui.toast(error.message,true);}
       });
       const suggested=store.getProducts().filter(product=>product.active!==false).filter(product=>product.category==='label'||product.category==='bag').slice(0,3);
       $('suggestions').innerHTML=suggested.map(ui.productCard).join('');
-      $('customerName').value=store.getProfile().name==='Khách hàng E-PACK'?'':store.getProfile().name||'';
-      $('customerContact').value=store.getProfile().email||store.getProfile().phone||'';
-      void window.EPackBusinessRules.payment.getDefaultProvider().then(provider=>{$('paymentProvider').value=provider;});
-      render();
-      window.addEventListener('epack:store-change',event=>{if(event.detail&&['cart','products'].includes(event.detail.key))render();});
+      applyMerchantPaymentProfile(window.EPackMockDb.getMerchantPaymentProfile());
+      void loadMerchantPaymentProfile();
+      void loadVoucherSuggestions();
+      void render().catch(error=>ui.toast(error.message,true));
+      window.addEventListener('epack:store-change',event=>{if(event.detail&&['cart','products'].includes(event.detail.key))void render().catch(error=>ui.toast(error.message,true));});
     })();
   </script>
 </body>

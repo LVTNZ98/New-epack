@@ -12,6 +12,11 @@
 </head>
 <body>
   <div id="siteHeader"></div>
+  <!-- ============================================================================
+  [FEATURE: CHỨC NĂNG ĐĂNG KÝ, ĐĂNG NHẬP & PHÂN QUYỀN GUEST]
+  [TECH-SPEC: Chọn Customer/Supplier, validate form và khôi phục returnTo; quyền thật cần JWT/role middleware ở Express.]
+  [FILES-SYNC: frontend/register.html, frontend/js/businessRules/authRules.js, frontend/js/mockDb.js, backend/src/routes/auth.js (đích)]
+  ============================================================================ -->
   <main class="wrap">
     <header class="page-head"><span class="eyebrow"><i></i> Tài khoản E-PACK</span><h1>Tham gia cộng đồng bao bì</h1><p>Tạo tài khoản cá nhân hoặc đăng ký xưởng sản xuất để bắt đầu.</p></header>
     <div class="register-layout">
@@ -28,8 +33,10 @@
           <label class="field"><span>Số điện thoại</span><input name="phone" type="tel" autocomplete="tel" required></label>
           <label class="field" id="strengthField" hidden><span>Dòng bao bì thế mạnh</span><input name="strengths" disabled placeholder="Ví dụ: Hộp giấy, túi Kraft"></label>
           <label class="field"><span>Mật khẩu</span><input name="password" type="password" autocomplete="new-password" minlength="6" required></label>
+          <label class="terms-consent"><input name="termsAccepted" type="checkbox" required><span>Tôi đã đọc và đồng ý với <a href="terms-of-service.html" target="_blank" rel="noopener">Điều khoản dịch vụ</a>.</span></label>
+          <p class="terms-consent-status" id="termsConsentStatus" role="status" aria-live="polite">Đang tải điều khoản...</p>
           <p class="form-message" id="registerMessage" role="alert" hidden></p>
-          <button class="btn btn-primary" type="submit">Tạo tài khoản</button>
+          <button class="btn btn-primary" id="registerSubmit" type="submit" disabled>Tạo tài khoản</button>
         </form>
       </section>
       <section class="panel register-card login-card">
@@ -44,11 +51,29 @@
     </div>
   </main>
   <div id="siteFooter"></div><div id="aiWidget"></div>
-  <script src="js/businessRules/authRules.js"></script><script src="js/businessRules/pricingRules.js"></script><script src="js/businessRules/rfqOrderRules.js"></script><script src="js/businessRules/matchingRules.js"></script><script src="js/businessRules/index.js"></script><script src="js/mockDb.js"></script><script src="js/store.js"></script><script src="js/app.js"></script>
+  <script src="js/businessRules/authRules.js"></script><script src="js/businessRules/pricingRules.js"></script><script src="js/businessRules/rfqOrderRules.js"></script><script src="js/businessRules/matchingRules.js"></script><script src="js/businessRules/index.js"></script><script src="js/mockDb.js"></script><script src="js/store.js"></script><script src="js/apiService.js"></script><script src="js/app.js"></script>
   <script>
     (function(){
       const db=window.EPackMockDb,auth=window.EPackBusinessRules.auth,$=id=>document.getElementById(id);
       const form=$('registerForm'),strength=form.elements.strengths;
+      let termsVersion='';
+      const termsReady=(async()=>{
+        const status=$('termsConsentStatus');
+        try{
+          if(await window.EPackApiService.isApiFeatureEnabled('USE_REAL_AUTH_API')){
+            const terms=await window.EPackApiService.getPublicSiteContent('terms-of-service');
+            if(typeof terms.version!=='string'||!terms.version)throw new Error('Content API chưa cung cấp phiên bản điều khoản.');
+            if(terms.content.includes('đang được chuẩn bị'))throw new Error('Backend đang chạy dữ liệu điều khoản cũ. Hãy khởi động lại Backend rồi tải lại trang.');
+            termsVersion=terms.version;
+          }else{
+            termsVersion='mock';
+          }
+          status.textContent='Đọc điều khoản hiện hành trước khi xác nhận.';
+          $('registerSubmit').disabled=false;
+        }catch(error){
+          status.textContent=`Không tải được điều khoản: ${error.message} Hãy tải lại trang sau khi kết nối được khôi phục.`;
+        }
+      })();
       function setRole(role){
         const supplier=role==='Supplier';
         form.elements.role.value=role;
@@ -75,33 +100,38 @@
         }
         return user.role==='Admin'?'admin-dashboard.html':user.role==='Supplier'?'supplier-dashboard.html':'buyer-dashboard.html';
       }
-      function login(username,password,message){
+      async function login(username,password,message){
         try{
-          const user=auth.authenticate(db,username,password);
-          db.saveSession(user);
+          const result=await window.EPackApiService.login(username,password);
+          const user=result.user;
+          db.saveSession(user,result.token);
           window.location.href=safeReturnTo(user);
         }catch(error){message.textContent=error.message;message.hidden=false;}
       }
       $('customerTab').addEventListener('click',()=>setRole('Customer'));
       $('supplierTab').addEventListener('click',()=>setRole('Supplier'));
-      form.addEventListener('submit',event=>{
+      form.addEventListener('submit',async event=>{
         event.preventDefault();
         const message=$('registerMessage');
         message.hidden=true;
         try{
+          await termsReady;
+          if(!termsVersion)throw new Error('Chưa tải được Điều khoản dịch vụ. Vui lòng tải lại trang rồi thử lại.');
           const values=Object.fromEntries(new FormData(form).entries());
-          const user=db.createUser({
+          const result=await window.EPackApiService.register({
             fullName:values.fullName,email:values.email,phone:values.phone,password:values.password,
-            role:values.role,businessInfo:values.role==='Supplier'?{strengths:values.strengths}:{}
+            role:values.role,businessInfo:values.role==='Supplier'?{strengths:values.strengths}:{},
+            termsAccepted:form.elements.termsAccepted.checked,termsVersion
           });
-          db.saveSession(user);
+          const user=result.user;
+          db.saveSession(user,result.token);
           window.location.href=safeReturnTo(user);
         }catch(error){message.textContent=error.message;message.hidden=false;}
       });
-      $('quickLoginForm').addEventListener('submit',event=>{
+      $('quickLoginForm').addEventListener('submit',async event=>{
         event.preventDefault();
         const values=Object.fromEntries(new FormData(event.currentTarget).entries());
-        login(values.username,values.password,$('loginMessage'));
+        await login(values.username,values.password,$('loginMessage'));
       });
       const query=new URLSearchParams(location.search);
       if(query.get('role')?.toLowerCase()==='supplier')setRole('Supplier');

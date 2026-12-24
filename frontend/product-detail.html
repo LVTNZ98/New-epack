@@ -12,6 +12,11 @@
 </head>
 <body>
   <div id="siteHeader"></div>
+  <!-- ============================================================================
+  [FEATURE: CHỨC NĂNG THIẾT KẾ 2D/3D & WHITE-LABEL]
+  [TECH-SPEC: Nhận quy cách, logo/artwork; kiểm tra loại file/10 MB, dựng preview và cộng 200000đ khi bỏ dấu E-PACK.]
+  [FILES-SYNC: frontend/product-detail.html, frontend/js/uploadService.js, frontend/js/preview3d.js, frontend/js/businessRules/pricingRules.js, backend/src/routes/uploads.js (đích)]
+  ============================================================================ -->
   <main class="wrap">
     <div style="padding-top:20px"><a class="muted small" href="category.html">← Trở về thư viện bao bì</a></div>
     <section class="section" style="padding-top:20px">
@@ -101,6 +106,11 @@
       <div class="related-grid" id="relatedProducts"></div>
     </section>
   </main>
+  <!-- ============================================================================
+  [FEATURE: CHỨC NĂNG YÊU CẦU BÁO GIÁ (RFQ) & LỌC XƯỞNG PHÙ HỢP]
+  [TECH-SPEC: Gửi snapshot cấu hình, số lượng, ngày cần và ghi chú; Backend phải xác thực lại input và quyền sở hữu.]
+  [FILES-SYNC: frontend/product-detail.html, frontend/js/businessRules/rfqOrderRules.js, frontend/js/apiService.js, backend/src/routes/rfqs.js (đích)]
+  ============================================================================ -->
   <dialog class="modal login-modal" id="rfqDialog" aria-labelledby="rfqDialogTitle">
     <form id="rfqForm">
       <div class="modal-head"><h2 id="rfqDialogTitle">Gửi yêu cầu báo giá</h2><button class="icon-button" id="closeRfqDialog" type="button" aria-label="Đóng">✕</button></div>
@@ -127,6 +137,7 @@
       let logoAsset=null,artworkAsset=null,logoName='',previewMode='2d',viewer3d=null,threeLoadPromise=null,last3DErrorAt=0;
       const activeObjectUrls=new Set();
       const uploadTokens={logo:0,artwork:0};
+      let pricingUpdateToken=0,addingToCart=false;
       if(!product){document.querySelector('main').innerHTML='<div class="empty-state">Hiện chưa có mẫu bao bì nào được đăng bán. <a class="link-green" href="category.html">Quay lại thư viện</a></div>';return;}
       if(!studio)store.recordViewed(product.id);
 
@@ -161,7 +172,7 @@
         $('length').min='10';
         $('width').min='10';
         $('height').min='1';
-        const materialOptions=studio?categories.find(item=>item.key===product.category).materials:['Kraft','Ivory','Couche','Carton sóng','Decal nhựa'];
+        const materialOptions=[...(categories.find(item=>item.key===product.category)?.materials||[product.material])];
         if(studio&&!materialOptions.includes('Mỹ thuật đen'))materialOptions.push('Mỹ thuật đen');
         const finishOptions=studio?finishesByCategory[product.category]:['Cán mờ','Cán bóng','Ép kim','Phủ UV'];
         if(studio){
@@ -257,10 +268,11 @@
           artworkThumbnailUrl:artworkAsset?.thumbnailUrl||''
         };
       }
-      function saveCurrentDesign(config){
+      async function saveCurrentDesign(config){
         const saved=savedConfig(config);
         return store.saveDesign({
           productId:product.id,
+          productCategory:product.category,
           name:product.name,
           logoPlacement:saved.logoPlacement,
           hideEpackMark:saved.hideEpackMark,
@@ -362,15 +374,17 @@
       }
       window.addEventListener('epack:preview3d-error',event=>ui.toast(event.detail.message,true));
       function dimensionsAreValid(){
-        const inputs=product.category==='tube'?[$('length'),$('height')]:product.category==='label'?[$('length'),$('width')]:[$('length'),$('width'),$('height')];
-        return inputs.every(input=>Number(input.value)>=Number(input.min||1));
+        const inputs=studio&&product.category==='tube'?[$('length'),$('height')]:studio&&product.category==='label'?[$('length'),$('width')]:[$('length'),$('width'),$('height')];
+        return inputs.every(input=>{
+          const value=Number(input.value);
+          return Number.isFinite(value)&&value>=Number(input.min||1)&&value<=Number(input.max||2000);
+        });
       }
       function currentConfig(){
         let dimensions;
         if(studio&&product.category==='tube')dimensions=[Number($('length').value),Number($('length').value),Number($('height').value)];
         else if(studio&&product.category==='label')dimensions=[Number($('length').value),Number($('width').value),1];
         else dimensions=[$('length').value,$('width').value,$('height').value].map(Number);
-        if(!studio)dimensions=dimensions.map((value,index)=>Math.max(index===2?1:10,value||product.dimensions[index]));
         const hideEpackMark=$('removeEpackLogo').checked;
         return {
           dimensions,
@@ -389,10 +403,20 @@
           removeEpackLogo:hideEpackMark
         };
       }
-      function updatePrice(){
+      function configurationError(config=currentConfig()){
+        if(!dimensionsAreValid())return 'Kích thước phải nằm trong giới hạn cho phép (10-2.000 mm).';
+        if(!config.material)return 'Vui lòng chọn chất liệu.';
+        if(!config.finish)return 'Vui lòng chọn quy cách gia công.';
+        if(!Number.isInteger(config.quantity)||config.quantity<Math.max(500,Number(product.minOrderQuantity)||0)||config.quantity>100000){
+          return `Số lượng đặt in phải đạt tối thiểu ${Math.max(500,Number(product.minOrderQuantity)||0)} sản phẩm.`;
+        }
+        return '';
+      }
+      async function updatePrice(){
+        const requestToken=++pricingUpdateToken;
         const config=currentConfig();
         sync3DPreview();
-        const valid=!studio||(dimensionsAreValid()&&config.material&&config.finish&&config.quantity>0);
+        const valid=!configurationError(config);
         $('addToCart').disabled=!valid;
         $('requestQuote').disabled=!valid;
         if(!valid){
@@ -402,7 +426,9 @@
           $('logoRemovalEstimate').hidden=true;
           return;
         }
-        const result=store.pricing({productId:product.id,quantity:config.quantity,config});
+        try{
+        const result=await store.pricingAsync({productId:product.id,quantity:config.quantity,config});
+        if(requestToken!==pricingUpdateToken)return;
         $('unitPrice').textContent=`${ui.money(result.unit)}`;
         $('totalPrice').textContent=ui.money(result.totalWithLogoRemovalFee);
         $('unitEstimate').textContent=`${config.quantity.toLocaleString('vi-VN')} sản phẩm · ${ui.money(result.unit)} / sản phẩm`;
@@ -410,8 +436,11 @@
         $('logoRemovalEstimate').textContent=result.whiteLabelFee
           ?`Phụ phí bỏ logo E-PACK (White-label): +${ui.money(result.whiteLabelFee)}`
           :'';
+        }catch(error){
+          if(requestToken===pricingUpdateToken)ui.toast(error.message,true);
+        }
       }
-      ['length','width','height','material','quantity','finish'].forEach(id=>$(id).addEventListener('input',updatePrice));
+      ['length','width','height','material','quantity','finish'].forEach(id=>$(id).addEventListener('input',()=>{void updatePrice();}));
       $('material').addEventListener('change',()=>{
         const preview=$('detailPreview');
         preview.classList.remove('is-sheening');
@@ -421,17 +450,30 @@
       });
       $('logoPolicy').addEventListener('change',()=>{updateBrandPreviews();updatePrice();});
       $('logoPlacement').addEventListener('change',()=>{updateBrandPreviews();sync3DPreview();});
-      $('addToCart').addEventListener('click',()=>{
+      $('addToCart').addEventListener('click',async()=>{
+        if(addingToCart)return;
         const config=currentConfig();
-        const design=saveCurrentDesign(config);
-        store.addToCart(product.id,{...config,savedDesignId:design.id});
-        ui.toast('Đã thêm mẫu và thông số vào giỏ hàng.');
+        const validationError=configurationError(config);
+        if(validationError){ui.toast(validationError,true);return;}
+        addingToCart=true;
+        $('addToCart').disabled=true;
+        try{
+          const design=await saveCurrentDesign(config);
+          store.addToCart(product.id,{...config,savedDesignId:design?.id||''});
+          ui.toast('Đã thêm mẫu và thông số vào giỏ hàng.');
+        }catch(error){ui.toast(error.message,true);}
+        finally{
+          addingToCart=false;
+          void updatePrice();
+        }
       });
       const rfqDialog=$('rfqDialog');
       $('rfqNeededBy').min=new Date().toISOString().slice(0,10);
       $('closeRfqDialog').addEventListener('click',()=>rfqDialog.close());
       $('requestQuote').addEventListener('click',()=>{
         const config=currentConfig();
+        const validationError=configurationError(config);
+        if(validationError){ui.toast(validationError,true);return;}
         const whiteLabelFee=ui.money(window.EPackBusinessRules.pricing.WHITE_LABEL_FEE);
         $('rfqSummary').textContent=`${product.name} · ${config.dimensions.join(' × ')} mm · ${config.material} · ${config.quantity.toLocaleString('vi-VN')} sản phẩm · ${config.hideEpackMark?`White-label (+${whiteLabelFee})`:'Giữ dấu ấn Powered by E-PACK'}`;
         $('rfqNeededBy').value='';
@@ -441,8 +483,10 @@
       $('rfqForm').addEventListener('submit',async event=>{
         event.preventDefault();
         const config=currentConfig();
+        const validationError=configurationError(config);
+        if(validationError){ui.toast(validationError,true);return;}
         try{
-          const design=saveCurrentDesign(config);
+          const design=await saveCurrentDesign(config);
           const rfq=await window.EPackApiService.createRfq({
             productId:product.id,
             savedDesignId:design.id,
@@ -589,10 +633,11 @@
         updateBrandPreviews();
         updatePrice();
       }
-      function restoreSavedDesign(){
+      async function restoreSavedDesign(){
         const designId=params.get('designId');
         if(!designId)return false;
-        const design=store.getDesigns().find(item=>item.id===designId);
+        const designs=await window.EPackApiService.getSavedDesigns();
+        const design=designs.find(item=>String(item.id)===String(designId));
         if(!design){ui.toast('Không tìm thấy mẫu thiết kế hoặc bạn không có quyền truy cập.',true);return true;}
         const restoredProduct=store.getProduct(design.productId);
         const config=design.config||{};
@@ -635,8 +680,9 @@
         updatePrice();
         return true;
       }
-      document.addEventListener('DOMContentLoaded',()=>{
-        if(!restoreSavedDesign())restoreQuickStudio();
+      document.addEventListener('DOMContentLoaded',async()=>{
+        try{if(!await restoreSavedDesign())restoreQuickStudio();}
+        catch(error){ui.toast(error.message,true);}
       },{once:true});
       renderProduct(studio);
       if(studio)void setPreviewMode('2d');
@@ -645,7 +691,16 @@
         activeObjectUrls.forEach(url=>URL.revokeObjectURL(url));
         activeObjectUrls.clear();
       },{once:true});
-      window.addEventListener('epack:store-change',event=>{if(event.detail&&event.detail.key==='products'&&!studio){product=store.getProduct(product.id)||store.getProducts()[0];renderProduct(false);}});
+      window.addEventListener('epack:store-change',event=>{
+        if(!event.detail||event.detail.key!=='products')return;
+        const products=store.getProducts();
+        const requested=products.find(item=>String(item.id)===String(params.get('id')));
+        const categoryFallback=event.detail.source==='backend'
+          ?products.find(item=>item.category===product.category)
+          :null;
+        product=requested||categoryFallback||store.getProduct(product.id)||products[0];
+        if(product)renderProduct(studio);
+      });
     })();
   </script>
 </body>

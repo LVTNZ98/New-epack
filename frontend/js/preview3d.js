@@ -1,3 +1,8 @@
+// ============================================================================
+// [FEATURE: CHỨC NĂNG THIẾT KẾ 2D/3D & WHITE-LABEL]
+// [TECH-SPEC: Dựng mô hình theo loại hộp/túi/tube/nhãn, dimensions/material và texture logo/artwork; hideEpackMark ẩn nhãn thương hiệu.]
+// [FILES-SYNC: frontend/product-detail.html, frontend/js/uploadService.js, frontend/js/businessRules/pricingRules.js, backend/src/routes/designs.js (đích)]
+// ============================================================================
 let activeViewer=null;
 
 function paperMaterial(material){

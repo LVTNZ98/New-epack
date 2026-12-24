@@ -12,6 +12,11 @@
 </head>
 <body data-dashboard-role="buyer">
   <div id="siteHeader"></div>
+  <!-- ============================================================================
+  [FEATURE: CHỨC NĂNG DASHBOARD KHÁCH HÀNG]
+  [TECH-SPEC: Hiển thị RFQ/quotes, hồ sơ xưởng, design và order theo customer; lựa chọn quote mới tạo order.]
+  [FILES-SYNC: frontend/buyer-dashboard.html, frontend/js/dashboard.js, frontend/js/apiService.js, backend/src/routes/rfqs.js, backend/src/routes/orders.js (đích)]
+  ============================================================================ -->
   <main class="wrap">
     <header class="page-head dashboard-heading">
       <div><span class="eyebrow"><i></i> Không gian khách hàng</span><h1>Xin chào, Cà Phê Mộc</h1><p>Theo dõi yêu cầu báo giá, đơn hàng và thiết kế bao bì của bạn.</p></div>
@@ -28,6 +33,11 @@
           <div class="section-head"><div><h2>Yêu cầu báo giá</h2><p>So sánh báo giá xưởng và chọn phương án phù hợp.</p></div><span class="badge" id="buyerRfqCount"></span></div>
           <div id="buyerRfqList" class="dashboard-card-list"></div>
         </section>
+        <!-- ============================================================================
+        [FEATURE: THANH TOÁN VNPAY]
+        [TECH-SPEC: Order đủ điều kiện mới hiện nút cọc/full; khi chưa cấu hình VNPay thì chỉ dùng demo mode.]
+        [FILES-SYNC: frontend/buyer-dashboard.html, frontend/js/dashboard.js, frontend/js/businessRules/paymentRules.js, backend/src/routes/payments.js (đích)]
+        ============================================================================ -->
         <section class="panel dashboard-panel" id="buyer-orders" hidden>
           <div class="section-head"><div><h2>Đơn hàng của tôi</h2><p>Tiến độ được cập nhật trực tiếp từ xưởng đối tác.</p></div></div>
           <div id="buyerOrderList" class="dashboard-card-list"></div>
@@ -44,6 +54,6 @@
     <div class="modal-body" id="workshopPortfolioContent"></div>
   </dialog>
   <div id="siteFooter"></div><div id="aiWidget"></div>
-  <script src="js/businessRules/authRules.js"></script><script src="js/businessRules/pricingRules.js"></script><script src="js/businessRules/rfqOrderRules.js"></script><script src="js/businessRules/matchingRules.js"></script><script src="js/data/vouchers.js"></script><script src="js/businessRules/voucherRules.js"></script><script src="js/businessRules/paymentRules.js"></script><script src="js/businessRules/index.js"></script><script src="js/mockDb.js"></script><script src="js/store.js"></script><script src="js/app.js"></script><script src="js/apiService.js"></script><script src="js/paymentModal.js"></script><script src="js/uploadService.js"></script><script src="js/dashboard.js"></script>
+  <script src="js/businessRules/authRules.js"></script><script src="js/businessRules/pricingRules.js"></script><script src="js/businessRules/rfqOrderRules.js"></script><script src="js/businessRules/matchingRules.js"></script><script src="js/data/vouchers.js"></script><script src="js/businessRules/voucherRules.js"></script><script src="js/businessRules/paymentRules.js"></script><script src="js/businessRules/commissionRules.js"></script><script src="js/businessRules/index.js"></script><script src="js/mockDb.js"></script><script src="js/store.js"></script><script src="js/app.js"></script><script src="js/apiService.js?v=20261222.1"></script><script src="js/paymentModal.js"></script><script src="js/uploadService.js"></script><script src="js/dashboard.js"></script>
 </body>
 </html>

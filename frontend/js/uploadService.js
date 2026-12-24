@@ -1,3 +1,8 @@
+// ============================================================================
+// [FEATURE: CHỨC NĂNG THIẾT KẾ 2D/3D & WHITE-LABEL]
+// [TECH-SPEC: Kiểm tra ảnh logo/artwork 10 MB, tạo preview/thumbnail; Sandbox dùng object URL/IndexedDB, Node API sẽ trả URL bền.]
+// [FILES-SYNC: frontend/product-detail.html, frontend/js/preview3d.js, backend/src/routes/uploads.js (đích)]
+// ============================================================================
 (function () {
   const MAX_FILE_SIZE = 10 * 1024 * 1024;
   const DESIGN_EXTENSIONS = new Set(['.png', '.jpg', '.jpeg', '.svg', '.webp']);
@@ -110,6 +115,11 @@
     });
   }
 
+  // ============================================================================
+  // [FEATURE: CHỨC NĂNG DASHBOARD XƯỞNG ĐỐI TÁC]
+  // [TECH-SPEC: Sandbox lưu PDF/DOCX/ảnh hồ sơ cục bộ; Express phải xác thực Supplier, quét file và lưu portfolio URL bền.]
+  // [FILES-SYNC: frontend/supplier-dashboard.html, frontend/js/dashboard.js, frontend/js/apiService.js, backend/src/routes/uploads.js (đích)]
+  // ============================================================================
   async function savePortfolioFile(file) {
     const database = await openMockAssetDatabase();
     const id = typeof window.crypto?.randomUUID === 'function'
@@ -178,12 +188,16 @@
       const formData = new FormData();
       formData.append('file', file, file.name);
       formData.append('assetType', assetType);
+      const token=window.EPackMockDb?.getAccessToken?.();
+      if(!token)throw new Error('Vui lòng đăng nhập trước khi tải tệp lên.');
       const response = await fetch(`${config.API_BASE_URL.replace(/\/+$/, '')}/uploads/design-asset`, {
         method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
         body: formData
       });
-      if (!response.ok) throw new Error(`Upload API trả về HTTP ${response.status}.`);
-      return validateUploadResponse(await response.json(), file, assetType);
+      const result=await response.json();
+      if (!response.ok) throw new Error(result.error||`Upload API trả về HTTP ${response.status}.`);
+      return validateUploadResponse(result, file, assetType);
     }
 
     const objectUrl = URL.createObjectURL(file);

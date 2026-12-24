@@ -122,6 +122,10 @@ button{color:inherit}
 .register-tab-title{color:inherit;font-size:10px;font-weight:700}
 .register-tab-note{color:#738277;font-size:8px;font-weight:400;line-height:1.25}
 .register-tabs button[aria-selected=true] .register-tab-note{color:#516c5b}
+.terms-consent{display:flex;align-items:flex-start;gap:8px;color:var(--muted);font-size:11px;line-height:1.5}
+.terms-consent input{flex:0 0 auto;margin:2px 0 0;accent-color:var(--green)}
+.terms-consent a{color:var(--green);font-weight:600}
+.terms-consent-status{margin:-7px 0 0;color:var(--muted);font-size:10px}
 .form-message{margin:0;border-radius:8px;background:#FEF2F2;padding:9px 11px;color:var(--danger);font-size:11px}
 .login-card{position:sticky;top:90px}
 .muted{color:var(--muted)}
@@ -287,11 +291,13 @@ tbody tr:last-child td{border-bottom:0}
 .flash-products{display:flex;flex-flow:row nowrap;width:max-content;will-change:transform;animation:flash-promo-marquee 52s linear infinite}
 .flash-promo-group{display:flex;flex:0 0 auto;flex-flow:row nowrap;gap:12px;padding-right:12px}
 .flash-marquee:hover .flash-products,.flash-marquee:focus-within .flash-products{animation-play-state:paused}
-.voucher-campaign-card{display:flex;flex:0 0 290px;width:290px;min-width:0;min-height:174px;flex-direction:column;align-items:flex-start;gap:6px;padding:13px;border:1px solid var(--line);border-radius:12px;background:#fff}
+.voucher-campaign-card{overflow:hidden;display:flex;flex:0 0 290px;width:290px;min-width:0;min-height:174px;flex-direction:column;align-items:stretch;border:1px solid var(--line);border-radius:12px;background:#fff}
+.voucher-campaign-cover{display:block;width:100%;aspect-ratio:16/9;object-fit:cover}
+.voucher-campaign-content{display:flex;flex:1;flex-direction:column;align-items:flex-start;gap:6px;padding:13px}
 .voucher-campaign-card h3{margin:0;color:var(--color-primary);font-size:17px}
 .voucher-campaign-card p{flex:1;margin:0;font-size:11px}
 .voucher-campaign-card .btn{margin-top:5px}
-.voucher-campaign-card-cta{align-items:center;justify-content:center;border:1px dashed #1B4332;background:#F4F7F5;color:#1B4332;text-align:center;text-decoration:none}
+.voucher-campaign-card-cta{align-items:center;justify-content:center;padding:13px;border:1px dashed #1B4332;background:#F4F7F5;color:#1B4332;text-align:center;text-decoration:none}
 .voucher-campaign-card-cta strong{font-size:13px;line-height:1.5}
 .voucher-cta-icon{font-size:30px}
 .promotions-page{padding-bottom:54px}
@@ -464,6 +470,9 @@ tbody tr:last-child td{border-bottom:0}
 .quantity-control input{width:70px;height:25px;border:1px solid var(--line);border-radius:6px;padding:2px 4px;text-align:center;font-size:10px}
 .cart-item-total{text-align:right;font-size:12px;font-weight:700}
 .summary-card{position:sticky;top:80px}
+.merchant-payment-profile{display:grid;gap:4px;border:1px solid #ccebd7;border-radius:9px;background:#f4fbf6;padding:11px;color:#42534a;font-size:10px}
+.merchant-payment-profile>strong{color:var(--green-ink);font-size:12px}
+.merchant-payment-profile p{margin:2px 0 0;color:#7a877f;font-size:9px}
 .summary-line{display:flex;justify-content:space-between;gap:12px;margin:8px 0;color:#475569;font-size:11px}
 .summary-line.total{border-top:1px solid var(--line);padding-top:12px;color:var(--ink);font-size:14px;font-weight:700}
 .voucher-row{display:flex;gap:7px;margin:10px 0}
@@ -504,6 +513,22 @@ tbody tr:last-child td{border-bottom:0}
 .dashboard-card{border:1px solid var(--line);border-radius:12px;background:#fff;padding:15px}
 .dashboard-card-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:10px}
 .dashboard-card h3{margin:3px 0 0;font:600 14px var(--font-family-base);letter-spacing:-.02em}
+.pending-payment-box{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:12px;border:1px solid #F5D48A;border-radius:10px;background:#FFFBEB;padding:11px 12px}
+.pending-payment-box p{margin:4px 0 0}
+.pending-payment-box .btn{flex-shrink:0}
+.btn-cancel-order{margin-top:8px;border-color:#FECACA;color:#B42318}
+.btn-cancel-order:hover{background:#FEF2F2}
+.supplier-product-form{margin-bottom:18px}
+.supplier-product-active{display:flex;align-items:center;align-self:end;gap:8px;min-height:39px;border:1px solid var(--line);border-radius:8px;background:#fff;padding:8px 10px;color:#475569;font-size:11px;cursor:pointer}
+.field.supplier-product-active input[type=checkbox]{flex:0 0 16px;width:16px;height:16px;min-width:16px;min-height:16px;margin:0;border:0;border-radius:3px;background:transparent;padding:0;accent-color:var(--green)}
+.field.supplier-product-active input[type=checkbox]:focus{outline:2px solid #A7F3D0;outline-offset:2px}
+.supplier-product-actions{display:flex;flex-wrap:wrap;gap:8px}
+.supplier-product-card .status[data-status=active]{background:var(--mint);color:var(--green-ink)}
+.supplier-product-card .status[data-status=inactive]{background:#F1F5F9;color:#64748B}
+.workshop-public-products{display:grid;gap:8px;margin:16px 0}
+.workshop-public-products h3{margin:0;font-size:14px}
+.workshop-public-products article{display:grid;gap:3px;border:1px solid var(--line);border-radius:8px;padding:9px}
+.workshop-public-payment{border-radius:8px;background:var(--mint);padding:10px;font-size:11px}
 .rfq-status[data-status="Pending"]{background:#FEF3C7;color:#92400E}
 .rfq-status[data-status="Quoted"]{background:#DBEAFE;color:#1D4ED8}
 .rfq-status[data-status="Accepted"]{background:var(--mint);color:var(--green-ink)}
@@ -522,6 +547,8 @@ tbody tr:last-child td{border-bottom:0}
 .order-stepper li:first-child::before{display:none}
 .order-stepper li>span{z-index:1;display:grid;place-items:center;width:27px;height:27px;border:1px solid var(--line);border-radius:50%;background:white;font-size:10px;font-weight:700}
 .order-stepper li small{font-size:9px;line-height:1.35}
+.demo-commission-breakdown{display:grid;gap:4px;margin:10px 0;border:1px dashed #b6d7c1;border-radius:9px;background:#f4fbf6;padding:10px;color:#52655a;font-size:10px}
+.demo-commission-breakdown strong{color:var(--green-ink)}
 .order-stepper li.is-complete,.order-stepper li.is-current{color:var(--green-ink)}
 .order-stepper li.is-complete::before{background:var(--green)}
 .order-stepper li.is-complete>span,.order-stepper li.is-current>span{border-color:var(--green);background:var(--green);color:white}

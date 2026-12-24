@@ -12,6 +12,11 @@
 </head>
 <body>
   <div id="siteHeader"></div>
+  <!-- ============================================================================
+  [FEATURE: CHỨC NĂNG NGƯỜI XEM & TRANG CHỦ]
+  [TECH-SPEC: Lọc/tìm/sắp xếp mẫu theo danh mục, chất liệu, gia công và giá tham khảo từ dữ liệu Sandbox.]
+  [FILES-SYNC: frontend/category.html, frontend/js/store.js, backend/src/routes/catalog.js (đích)]
+  ============================================================================ -->
   <main class="wrap">
     <header class="page-head"><span class="eyebrow"><i></i> Thư viện sản phẩm</span><h1>Tìm mẫu bao bì phù hợp</h1><p>Tìm kiếm và lọc theo kiểu dáng, chất liệu, gia công và ngân sách.</p></header>
     <div class="category-layout">
@@ -42,7 +47,7 @@
     </div>
   </main>
   <div id="siteFooter"></div><div id="aiWidget"></div>
-  <script src="js/businessRules/authRules.js"></script><script src="js/businessRules/pricingRules.js"></script><script src="js/businessRules/rfqOrderRules.js"></script><script src="js/businessRules/matchingRules.js"></script><script src="js/businessRules/index.js"></script><script src="js/mockDb.js"></script><script src="js/store.js"></script><script src="js/app.js"></script>
+  <script src="js/businessRules/authRules.js"></script><script src="js/businessRules/pricingRules.js"></script><script src="js/businessRules/rfqOrderRules.js"></script><script src="js/businessRules/matchingRules.js"></script><script src="js/businessRules/index.js"></script><script src="js/mockDb.js"></script><script src="js/store.js"></script><script src="js/apiService.js"></script><script src="js/app.js"></script>
   <script>
     (function(){
       const store=window.EPackStore,ui=window.EPackUI;
@@ -52,6 +57,36 @@
       const finishFilters=document.getElementById('finishFilters');
       const gsmFilters=document.getElementById('gsmFilters');
       const grid=document.getElementById('categoryProducts');
+      const englishAliases={
+        box:'box boxes paper box paper boxes carton packaging box tuck box rigid box drawer box',
+        bag:'bag bags paper bag paper bags shopping bag paper handle twisted handle flat bottom window',
+        tube:'tube tubes paper tube paper tubes canister tin lid rolled paper lid tea canister cosmetic tube',
+        label:'label labels sticker stickers decal roll label roll labels transparent label fragile label',
+        'carton song':'corrugated cardboard corrugated board cardboard',
+        'decal nhua':'plastic label plastic sticker vinyl label',
+        'quai vai / day du':'fabric handle rope handle',
+        'quai giay xoan':'twisted paper handle',
+        'day dep':'flat bottom',
+        'co cua so':'window',
+        'nap gai':'tuck box',
+        'am duong':'lid and base box rigid box',
+        'bao diem':'drawer box matchbox',
+        'quai xach':'handle box',
+        'nap thiec':'metal lid',
+        'nap giay cuon':'rolled paper lid',
+        'kraft my pham':'cosmetic kraft tube',
+        'kraft tra':'tea kraft tube',
+        'decal cuon':'roll label',
+        'dan tung con':'individual sticker',
+        'trong suot':'transparent',
+        'giay vo':'fragile paper',
+        'couche':'coated paper',
+        ivory:'white paper',
+        kraft:'kraft paper'
+      };
+      function normalizeSearchText(value){
+        return String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
+      }
       function checkbox(name,value,label,checked=false){
         return `<label class="check-row"><input type="checkbox" name="${name}" value="${ui.escape(value)}" ${checked?'checked':''}><span>${ui.escape(label)}</span></label>`;
       }
@@ -77,12 +112,27 @@
       }
       function render(){
         const all=store.getProducts().filter(product=>product.active!==false);
-        const query=document.getElementById('searchInput').value.trim().toLocaleLowerCase('vi');
+        const query=normalizeSearchText(document.getElementById('searchInput').value);
+        const queryTerms=query.split(/\s+/).filter(Boolean);
+        const categoriesSelected=selected('category');
+        const stylesSelected=selected('style');
+        const materialsSelected=selected('material');
+        const finishesSelected=selected('finish');
+        const gsmSelected=selected('gsm');
         const maxPrice=Number(document.getElementById('priceRange').value);
         document.getElementById('priceRangeLabel').textContent=ui.money(maxPrice);
         let products=all.filter(product=>{
-          const text=`${product.name} ${product.categoryName} ${product.style} ${product.material} ${product.description}`.toLocaleLowerCase('vi');
-          return(!query||text.includes(query))&&(!selected('category').length||selected('category').includes(product.category))&&(!selected('style').length||selected('style').includes(product.style))&&(!selected('material').length||selected('material').includes(product.material))&&(!selected('finish').length||selected('finish').includes(product.finish))&&matchesGsm(product,selected('gsm'))&&product.price<=maxPrice;
+          const text=normalizeSearchText([
+            product.name,product.categoryName,product.category,product.style,product.material,product.description,
+            englishAliases[product.category],englishAliases[normalizeSearchText(product.style)],
+            englishAliases[normalizeSearchText(product.material)]
+          ].join(' '));
+          return(!queryTerms.length||queryTerms.every(term=>text.includes(term)))
+            &&(!categoriesSelected.length||categoriesSelected.includes(product.category))
+            &&(!stylesSelected.length||stylesSelected.includes(product.style))
+            &&(!materialsSelected.length||materialsSelected.includes(product.material))
+            &&(!finishesSelected.length||finishesSelected.includes(product.finish))
+            &&matchesGsm(product,gsmSelected)&&product.price<=maxPrice;
         });
         const sort=document.getElementById('sortSelect').value;
         if(sort==='sales')products.sort((a,b)=>b.sold-a.sold);

@@ -1,6 +1,11 @@
+// ============================================================================
+// [FEATURE: CHỨC NĂNG VOUCHER & TÍNH GIÁ]
+// [TECH-SPEC: Render danh sách campaign, filter/search và copy code; không thay thế bước validate khi áp dụng vào order.]
+// [FILES-SYNC: frontend/promotions.html, frontend/js/data/promotions.js, frontend/js/businessRules/voucherRules.js, backend/src/routes/vouchers.js (đích)]
+// ============================================================================
 (function () {
   const ui = window.EPackUI;
-  const promotions = window.fetchMockPromotions();
+  let promotions = window.fetchMockPromotions();
   const search = document.getElementById('promotionSearch');
   const statusFilter = document.getElementById('promotionStatus');
   const count = document.getElementById('promotionCount');
@@ -18,15 +23,38 @@
     count.textContent = `Hiển thị ${filtered.length} / ${promotions.length} chương trình`;
     grid.innerHTML = filtered.map(promotion => {
       const active = promotion.status === 'active';
+      const coverImage = window.getPromotionCoverImage(promotion.code);
       return `<article class="voucher-campaign-card">
-        <span class="product-tag">${ui.escape(promotion.badge)}</span>
-        <h3>${ui.escape(promotion.code)}</h3>
-        <p>${ui.escape(promotion.description)}</p>
-        <span class="muted small">Còn ${Number(promotion.remaining).toLocaleString('vi-VN')} mã</span>
-        <span class="promotion-status">${active ? 'Đang áp dụng' : 'Hết hiệu lực'}</span>
-        <button class="btn btn-outline btn-small" type="button" data-copy-voucher="${ui.escape(promotion.code)}" ${active ? '' : 'disabled'}>Sao chép mã</button>
+        ${coverImage ? `<img class="voucher-campaign-cover" src="${ui.escape(coverImage)}" alt="Ảnh ưu đãi ${ui.escape(promotion.code)}" loading="lazy">` : ''}
+        <div class="voucher-campaign-content">
+          <span class="product-tag">${ui.escape(promotion.badge)}</span>
+          <h3>${ui.escape(promotion.code)}</h3>
+          <p>${ui.escape(promotion.description)}</p>
+          <span class="muted small">Còn ${Number(promotion.remaining).toLocaleString('vi-VN')} mã</span>
+          <span class="promotion-status">${active ? 'Đang áp dụng' : 'Hết hiệu lực'}</span>
+          <button class="btn btn-outline btn-small" type="button" data-copy-voucher="${ui.escape(promotion.code)}" ${active ? '' : 'disabled'}>Sao chép mã</button>
+        </div>
       </article>`;
     }).join('') || '<div class="empty-state">Không tìm thấy chương trình khuyến mãi phù hợp.</div>';
+  }
+
+  async function loadPromotions() {
+    try {
+      const remote = await window.EPackApiService.getActiveVouchers();
+      if (remote) {
+        promotions = remote.map(voucher => ({
+          badge: voucher.title || 'Ưu đãi E-PACK',
+          code: voucher.code,
+          description: voucher.description || '',
+          remaining: voucher.remainingQuantity,
+          status: 'active'
+        }));
+      }
+      render();
+    } catch (error) {
+      grid.innerHTML = `<div class="empty-state">${ui.escape(error.message)}</div>`;
+      ui.toast(error.message, true);
+    }
   }
 
   async function copyVoucherCode(code) {
@@ -64,4 +92,5 @@
   });
 
   render();
+  void loadPromotions();
 })();

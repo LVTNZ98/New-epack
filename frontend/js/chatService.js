@@ -1,3 +1,8 @@
+// ============================================================================
+// [FEATURE: CHỨC NĂNG TRỢ LÝ AI HYBRID CHATBOT]
+// [TECH-SPEC: FAQ script trước, Node /api/chat hoặc Gemini demo tiếp theo, fallback có kiểm soát khi key/API lỗi.]
+// [FILES-SYNC: frontend/js/app.js, frontend/js/apiService.js, frontend/js/config.example.js, backend/src/routes/chat.js (đích)]
+// ============================================================================
 (function () {
   const DEFAULT_CONFIG = {
     BACKEND_TYPE: 'mock',
@@ -180,7 +185,7 @@
 
     const config = await getConfig();
     try {
-      if (['aspnet', 'node', 'python'].includes(config.BACKEND_TYPE)
+      if (config.BACKEND_TYPE === 'node'
         && config.FEATURE_FLAGS?.USE_REAL_CHAT_API === true) {
         return await withTimeout(signal => requestBackend(question, history, config, signal));
       }
