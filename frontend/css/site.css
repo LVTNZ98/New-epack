@@ -239,7 +239,7 @@ tbody tr:last-child td{border-bottom:0}
 .hero-preview[data-material=ivory] .hero-preview-stage{background:#f2f1e9}
 .hero-preview[data-material=black] .hero-preview-stage{background:#d9dedb}
 .hero-preview[data-material=black] .hero-preview-mockup{filter:grayscale(.72) brightness(.78) contrast(1.12)}
-.hero-preview[data-material=black] .logo-preview-layer{color:#fff;filter:brightness(0) invert(1);mix-blend-mode:screen}
+.hero-preview[data-material=black] .logo-preview-layer{opacity:1;mix-blend-mode:normal}
 .hero-preview[data-mode=dieline] .logo-preview-layer{opacity:0}
 .logo-preview-controls{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;align-items:center;gap:11px;margin-top:8px;border:1px solid #e1e9e3;border-radius:10px;background:#f8faf8;padding:8px 10px}
 .logo-preview-range{display:grid;min-width:0;gap:3px}
