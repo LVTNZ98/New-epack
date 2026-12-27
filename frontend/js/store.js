@@ -206,6 +206,8 @@
         dimensions:validated.dimensions,
         material:validated.material,
         finish:validated.finish,
+        purchaseType:['product_purchase','custom_design'].includes(config.purchaseType)
+          ?config.purchaseType:'',
         savedDesignId:config.savedDesignId || '',
         logoName:config.logoName || '',
         logoFileName:config.logoFileName || '',

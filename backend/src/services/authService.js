@@ -1,9 +1,34 @@
 const bcrypt = require('bcryptjs');
+const crypto = require('node:crypto');
+const { promisify } = require('node:util');
 const jwt = require('jsonwebtoken');
 const { ROLE_NAMES } = require('../middleware/auth');
 
 const BCRYPT_ROUNDS = 12;
 const MAX_ACTIVE_MEMBERS = 8;
+const pbkdf2 = promisify(crypto.pbkdf2);
+
+async function verifyAspNetIdentityPassword(password, encodedHash) {
+  if (typeof encodedHash !== 'string') return false;
+  const hash = Buffer.from(encodedHash, 'base64');
+  if (hash.toString('base64') !== encodedHash || hash.length < 13 || hash[0] !== 1) return false;
+
+  const prf = hash.readUInt32BE(1);
+  const digest = ({ 0: 'sha1', 1: 'sha256', 2: 'sha512' })[prf];
+  const iterations = hash.readUInt32BE(5);
+  const saltLength = hash.readUInt32BE(9);
+  if (!digest || iterations < 1 || iterations > 1_000_000 || saltLength < 16 || saltLength > 64) return false;
+
+  const subkeyLengthOffset = 13 + saltLength;
+  const subkeyOffset = subkeyLengthOffset;
+  const subkeyLength = hash.length - subkeyOffset;
+  if (subkeyLength < 16 || subkeyLength > 64 || hash.length !== subkeyOffset + subkeyLength) return false;
+
+  const salt = hash.subarray(13, subkeyLengthOffset);
+  const expectedSubkey = hash.subarray(subkeyOffset);
+  const actualSubkey = await pbkdf2(password, salt, iterations, subkeyLength, digest);
+  return crypto.timingSafeEqual(actualSubkey, expectedSubkey);
+}
 
 function normalizeEmail(value) {
   return String(value || '').trim().toLowerCase();
@@ -84,11 +109,25 @@ function createAuthService({ db, jwtSecret, siteContentService }) {
       WHERE lower(username) = ? OR lower(email) = ?
       LIMIT 1
     `).get(normalized, normalized);
-    const passwordMatches = user
-      ? await bcrypt.compare(password, user.password_hash)
-      : await bcrypt.compare(password, '$2b$12$C6UzMDM.H6dfI/f/IKcEe.9Oj7V8Oqb7C1gM2k/Kt0Nzn8f9zO2Xm');
+    let passwordMatches = false;
+    let shouldRehash = false;
+    if (user && /^\$2[aby]\$/.test(user.password_hash)) {
+      passwordMatches = await bcrypt.compare(password, user.password_hash);
+    } else if (user) {
+      passwordMatches = await verifyAspNetIdentityPassword(password, user.password_hash);
+      shouldRehash = passwordMatches;
+    } else {
+      await bcrypt.compare(password, '$2b$12$C6UzMDM.H6dfI/f/IKcEe.9Oj7V8Oqb7C1gM2k/Kt0Nzn8f9zO2Xm');
+    }
     if (!user || !passwordMatches || user.status !== 'active') {
       throw Object.assign(new Error('Email/tên đăng nhập hoặc mật khẩu không chính xác.'), { status: 401 });
+    }
+    if (shouldRehash) {
+      const passwordHash = await bcrypt.hash(password, BCRYPT_ROUNDS);
+      db.prepare(`
+        UPDATE users SET password_hash = ?, updated_at = CURRENT_TIMESTAMP
+        WHERE id = ? AND password_hash = ?
+      `).run(passwordHash, user.id, user.password_hash);
     }
     return issueToken(user);
   }

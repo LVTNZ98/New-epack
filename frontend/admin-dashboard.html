@@ -109,6 +109,7 @@
     .row-actions{display:flex;gap:9px;white-space:nowrap}
     .row-actions button{border:0;background:none;padding:0;color:var(--color-primary);font-size:9px;font-weight:600}
     .row-actions button.cmyk{color:var(--color-error)}
+    .row-actions button:disabled{color:#9ca3af;cursor:not-allowed}
     .empty-row{text-align:center;color:#7b8490}
     .member-count{color:var(--color-primary);font-weight:700}
     .member-actions{display:flex;flex-wrap:wrap;gap:6px;min-width:210px}
@@ -148,8 +149,28 @@
     .footer-bottom nav{display:flex;align-items:center;gap:9px}
     .footer-bottom a{color:inherit;transition:color .16s}
     .notice{position:fixed;right:20px;bottom:20px;z-index:5;max-width:360px;border-radius:9px;background:var(--color-primary);padding:12px 16px;color:#fff;font-size:11px;box-shadow:0 8px 25px #0002}
+    .order-detail-dialog{width:min(760px,calc(100% - 28px));max-height:calc(100% - 28px);overflow:auto;border:1px solid var(--color-border);border-radius:14px;background:#fff;padding:0;color:var(--color-text-main);box-shadow:0 20px 70px #0003}
+    .order-detail-dialog::backdrop{background:#10231bcc}
+    .order-detail-header{position:sticky;top:0;z-index:1;display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--color-border);background:#fff;padding:16px 20px}
+    .order-detail-header h2{margin:3px 0 0;font-size:18px}
+    .order-detail-close{width:32px;height:32px;border:1px solid var(--color-border);border-radius:8px;background:#fff;font-size:22px;line-height:1}
+    .order-detail-content{display:grid;gap:16px;padding:18px 20px}
+    .order-detail-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+    .order-detail-content section{min-width:0}
+    .order-detail-content h3,.order-review-box h3{margin:0 0 9px;font-size:12px}
+    .order-detail-content dl{display:grid;grid-template-columns:minmax(120px,.8fr) minmax(0,1.3fr);gap:6px 10px;margin:0;font-size:10px}
+    .order-detail-content dt{color:#7b8490}
+    .order-detail-content dd{margin:0;overflow-wrap:anywhere}
+    .order-detail-lines,.order-detail-payments{display:grid;gap:8px}
+    .order-detail-lines article,.order-detail-payments article{display:grid;gap:4px;border:1px solid var(--color-border);border-radius:8px;padding:9px 10px;font-size:10px}
+    .order-detail-lines article span,.order-detail-payments article span{color:#6b7280}
+    .order-review-box{display:grid;gap:8px;border-top:1px solid var(--color-border);background:#fafaf8;padding:16px 20px 20px}
+    .order-review-box label{font-size:10px;font-weight:600}
+    .order-review-box select{min-height:38px;border:1px solid var(--color-border);border-radius:8px;background:#fff;padding:7px 10px;font-size:11px}
+    .order-review-box p{margin:0}
+    .order-review-state{font-size:10px;color:#64748b}
     @media(max-width:1120px){.topbar-inner{flex-wrap:wrap;gap:12px;padding:12px 0}.nav-tabs{order:3;width:100%;overflow:auto;min-height:42px}.nav-tools{margin-left:auto}.kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
-    @media(max-width:760px){.topbar-inner,.main,.footer-wrap{width:calc(100% - 30px)}.page-heading{align-items:flex-start;flex-direction:column}.heading-actions{width:100%;flex-wrap:wrap}.middle-grid,.system-grid{grid-template-columns:1fr}.chart{gap:5px;height:175px}.chart-bar-wrap{height:130px}.rfq-table td,.rfq-table th{padding-inline:5px}.footer-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:26px 18px}.footer-bottom{align-items:flex-start;flex-direction:column;justify-content:center;padding:13px 0}}
+    @media(max-width:760px){.topbar-inner,.main,.footer-wrap{width:calc(100% - 30px)}.page-heading{align-items:flex-start;flex-direction:column}.heading-actions{width:100%;flex-wrap:wrap}.middle-grid,.system-grid{grid-template-columns:1fr}.chart{gap:5px;height:175px}.chart-bar-wrap{height:130px}.rfq-table td,.rfq-table th{padding-inline:5px}.footer-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:26px 18px}.footer-bottom{align-items:flex-start;flex-direction:column;justify-content:center;padding:13px 0}.order-detail-grid{grid-template-columns:1fr}}
     @media(max-width:480px){.kpi-grid{grid-template-columns:1fr 1fr;gap:9px}.kpi{padding:13px}.kpi-value{font-size:16px}.kpi-product{font-size:13px}.nav-tools{width:100%}.quick-search{flex:1;min-width:0}.account{font-size:9px}.main{padding-top:23px}h1{font-size:26px}.date-filter,.heading-actions .button{flex:1}.panel{padding:13px}.chart{gap:3px}.chart-month{font-size:8px}.chart-bar{width:70%}.panel-head{gap:6px}.year-total strong{font-size:12px}.footer-wrap{width:calc(100% - 30px)}.footer-grid{grid-template-columns:1fr;gap:24px}.footer-column{max-width:340px}.footer-bottom nav{flex-wrap:wrap}}
   </style>
 </head>
@@ -207,7 +228,7 @@
       <div class="panel-head"><div><h2>Quản lý đơn hàng sản xuất hàng loạt</h2><p class="panel-subtitle">Preflight file in và theo dõi tiến độ tại xưởng.</p></div></div>
       <div class="orders-toolbar">
         <label class="sr-only" for="statusFilter">Lọc trạng thái</label>
-        <select class="order-filter" id="statusFilter"><option value="">Lọc trạng thái: Tất cả</option><option>Chờ duyệt file</option><option>Kiểm tra CMYK</option><option>Đã duyệt file</option><option>Đang sản xuất</option></select>
+        <select class="order-filter" id="statusFilter"><option value="">Lọc trạng thái: Tất cả</option><option>Chờ duyệt file</option><option>Kiểm tra CMYK</option><option>Đã duyệt file</option><option>Đang sản xuất</option><option>Đang giao hàng</option><option>Hoàn thành</option></select>
         <button class="button button-kraft" type="button" id="approveSelected">Duyệt hàng loạt</button>
       </div>
       <div class="orders-wrap"><table class="orders-table">
@@ -215,6 +236,25 @@
         <tbody id="orderRows"></tbody>
       </table></div>
     </section>
+    <dialog class="order-detail-dialog" id="orderDetailDialog" aria-labelledby="orderDetailTitle">
+      <header class="order-detail-header">
+        <div><span class="subtext">HỒ SƠ ĐƠN HÀNG</span><h2 id="orderDetailTitle">Chi tiết đơn hàng</h2></div>
+        <button class="order-detail-close" id="closeOrderDetail" type="button" aria-label="Đóng">×</button>
+      </header>
+      <div class="order-detail-content" id="orderDetailContent"></div>
+      <section class="order-review-box" aria-labelledby="orderReviewTitle">
+        <h3 id="orderReviewTitle">Phân loại trước khi xử lý</h3>
+        <label for="orderProductType">Loại sản phẩm</label>
+        <select id="orderProductType">
+          <option value="product_purchase">Sản phẩm mua sẵn</option>
+          <option value="custom_design">Sản phẩm thiết kế / tùy chỉnh</option>
+          <option value="other">Khác</option>
+        </select>
+        <p id="orderArtworkRule" class="subtext"></p>
+        <p id="orderReviewState" class="order-review-state" aria-live="polite"></p>
+        <button class="button button-primary" id="confirmOrderDetails" type="button">Xác nhận thông tin đơn</button>
+      </section>
+    </dialog>
     <section class="card panel orders-section" id="sandboxFileReview" hidden>
       <div class="panel-head"><div><h2>Đơn sandbox chờ duyệt file in</h2><p class="panel-subtitle">Chỉ file đạt preflight mô phỏng mới được chuyển sang sản xuất.</p></div></div>
       <div id="sandboxFileReviewList" class="dashboard-card-list"></div>
@@ -375,6 +415,185 @@
       function renderRfqs(){
         $('rfqRows').innerHTML=dashboardData.rfqs.map(rfq=>`<tr data-searchable="${escape(`${rfq.id} ${rfq.customer} ${rfq.product}`.toLocaleLowerCase('vi'))}"><td class="rfq-code">#${escape(rfq.id)}</td><td>${escape(rfq.customer)}</td><td>${escape(rfq.product)}</td><td><span class="status" data-status="${escape(rfq.status)}">${escape(rfq.status)}</span></td></tr>`).join('');
       }
+      function mapProductionOrder(order){
+        const dimensions=Array.isArray(order.dimensions)
+          ?order.dimensions
+          :[order.dimensions?.length,order.dimensions?.width,order.dimensions?.height];
+        const size=dimensions.every(value=>Number(value)>0)
+          ?`${dimensions.map(Number).join(' × ')} mm`
+          :'';
+        const createdAt=new Date(order.createdAt);
+        const statusLabels={FILE_REVIEW:'Chờ duyệt file',IN_PRODUCTION:'Đang sản xuất',Shipping:'Đang giao hàng',Completed:'Hoàn thành'};
+        return {
+          ...order,
+          id:String(order.orderCode||order.id),
+          date:Number.isNaN(createdAt.getTime())?String(order.createdAt||'').slice(0,10):createdAt.toLocaleDateString('vi-VN'),
+          customer:order.buyerName||'—',
+          product:order.productName||'Đơn hàng bao bì',
+          specs:[size,order.material,order.finish].filter(Boolean).join(' · ')||'Chưa cập nhật quy cách',
+          quantity:Number(order.quantity)||0,
+          total:Number(order.totalAmount??order.total)||0,
+          status:statusLabels[order.status]||order.status,
+          isBackendOrder:true
+        };
+      }
+      const productTypeLabels={
+        product_purchase:'Sản phẩm mua sẵn',
+        custom_design:'Sản phẩm thiết kế / tùy chỉnh',
+        other:'Khác'
+      };
+      const productTypeSelect=$('orderProductType');
+      const detailDialog=$('orderDetailDialog');
+      const reviewDirtyIds=new Set();
+      const mockOrderReviews=new Map();
+      let detailOrder=null;
+      function inferredProductType(order){
+        if(order.inferredProductType)return order.inferredProductType;
+        if(order.sourceType==='rfq'||order.fixedPrice===false)return 'custom_design';
+        if(order.items?.some(item=>item.purchaseType==='custom_design'||item.config?.purchaseType==='custom_design'))return 'custom_design';
+        if(order.items?.some(item=>item.artworkFileUrl||item.artworkFileName||item.logoUrl||item.logoFileName
+          ||item.requiresArtwork||item.config?.artworkFileUrl||item.config?.logoUrl)
+          ||order.artworkFileUrl||order.artworkFileName||order.logoUrl||order.logoFileName
+          ||order.hideEpackMark||order.removeEpackLogo)return 'custom_design';
+        return 'product_purchase';
+      }
+      function selectedOrderType(order){
+        if(detailOrder?.id===order.id)return productTypeSelect.value;
+        return order.productType||inferredProductType(order);
+      }
+      function orderNeedsArtwork(order,type=selectedOrderType(order)){
+        if(type==='product_purchase')return false;
+        if(type==='custom_design')return true;
+        return order.items?.some(item=>item.inferredProductType==='custom_design'||item.requiresArtwork)
+          ||inferredProductType(order)==='custom_design';
+      }
+      function hasRequiredArtwork(order,type=selectedOrderType(order)){
+        if(!orderNeedsArtwork(order,type))return true;
+        if(order.items?.length){
+          return order.items.every(item=>{
+            const required=type==='custom_design'
+              ||(type==='other'&&(item.inferredProductType
+                ?item.inferredProductType==='custom_design'
+                :inferredProductType(order)==='custom_design'));
+            return !required||(item.artworkFileUrl&&item.artworkFileName);
+          });
+        }
+        return Boolean(order.artworkFileUrl&&order.artworkFileName);
+      }
+      function orderReviewConfirmed(order){
+        if(reviewDirtyIds.has(order.id))return false;
+        if(order.isBackendOrder)return Boolean(order.adminReviewConfirmedAt);
+        const review=mockOrderReviews.get(order.id);
+        return Boolean(review&&review.productType===selectedOrderType(order));
+      }
+      function formatDateTime(value){
+        if(!value)return 'Chưa ghi nhận';
+        const date=new Date(value);
+        return Number.isNaN(date.getTime())?String(value):date.toLocaleString('vi-VN');
+      }
+      function detailDimensions(value){
+        const dimensions=Array.isArray(value)?value:[value?.length,value?.width,value?.height].filter(item=>item!==undefined&&item!==null&&item!=='');
+        return dimensions.length?`${dimensions.map(item=>escape(item)).join(' × ')} mm`:'Chưa cập nhật';
+      }
+      function renderOrderDetails(order){
+        const items=Array.isArray(order.items)?order.items:[];
+        const payments=Array.isArray(order.payments)?order.payments:[];
+        const paymentLabels={success:'Thành công',pending:'Đang chờ',failed:'Thất bại',refunded:'Đã hoàn tiền'};
+        const paymentMethods={vnpay:'VNPay',bank_transfer:'Chuyển khoản',momo:'MoMo',cod:'COD',stripe:'Stripe'};
+        const paymentTypes={deposit:'Đặt cọc',balance:'Thanh toán số dư',full:'Thanh toán toàn bộ',refund:'Hoàn tiền'};
+        $('orderDetailTitle').textContent=`Chi tiết đơn ${order.id}`;
+        $('orderDetailContent').innerHTML=`
+          <div class="order-detail-grid">
+            <section><h3>Khách hàng &amp; đơn hàng</h3><dl>
+              <dt>Người mua</dt><dd>${escape(order.buyerName||order.customer||'—')}</dd>
+              <dt>Email / điện thoại</dt><dd>${escape([order.buyerEmail,order.buyerPhone].filter(Boolean).join(' · ')||'—')}</dd>
+              <dt>Mã đơn / nguồn</dt><dd>${escape(order.id)} · ${order.sourceType==='rfq'?'Trúng thầu RFQ':'Mua từ catalog'}</dd>
+              <dt>Ngày tạo</dt><dd>${escape(formatDateTime(order.createdAt))}</dd>
+              <dt>Nhà cung cấp trúng thầu</dt><dd>${escape(order.supplierName||'Chưa gán xưởng')}</dd>
+              <dt>Mã RFQ / báo giá</dt><dd>${escape([order.rfqId,order.bidId].filter(Boolean).join(' · ')||'Không có')}</dd>
+              <dt>Trạng thái</dt><dd>${escape(order.status||'—')} · ${escape(order.paymentStatus||'Chưa thanh toán')}</dd>
+            </dl></section>
+            <section><h3>Giá trị đơn</h3><dl>
+              <dt>Tạm tính</dt><dd>${money(order.subtotal??order.total)}</dd>
+              <dt>Giảm giá</dt><dd>${money(order.discountAmount||0)}</dd>
+              <dt>Phí vận chuyển</dt><dd>${money(order.shippingFee||0)}</dd>
+              <dt>Tổng thanh toán</dt><dd><strong>${money(order.totalAmount??order.total)}</strong></dd>
+              <dt>Ngày thanh toán gần nhất</dt><dd>${escape(formatDateTime(order.paidAt))}</dd>
+            </dl></section>
+          </div>
+          <section class="order-detail-lines"><h3>Sản phẩm trong đơn</h3>
+            ${items.map(item=>`<article><strong>${escape(item.productName||item.productId||'Sản phẩm')}</strong>
+              <span>${Number(item.quantity||0).toLocaleString('vi-VN')} sản phẩm · Đơn giá ${money(item.unitPrice)} · Thành tiền ${money(item.lineTotal)}</span>
+              <span>${escape(detailDimensions(item.dimensions))} · ${escape(item.material||'Chất liệu chưa rõ')} · ${escape(item.finish||order.finish||'Không chọn gia công')}</span>
+              <span>${item.artworkFileName?`Artwork: ${escape(item.artworkFileName)}`:item.requiresArtwork?'Đang cần artwork':'Không yêu cầu artwork'}</span>
+            </article>`).join('')||'<p class="subtext">Không có thông tin dòng sản phẩm.</p>'}
+          </section>
+          <section class="order-detail-payments"><h3>Lịch sử thanh toán</h3>
+            ${payments.length?payments.map(payment=>`<article><strong>${escape(paymentLabels[payment.status]||payment.status)} · ${money(payment.amount)}</strong>
+              <span>${escape(paymentMethods[payment.method]||payment.method||'')} · ${escape(paymentTypes[payment.paymentType]||payment.paymentType||'')}</span>
+              <span>${escape(formatDateTime(payment.paidAt||payment.createdAt))}${payment.transactionRef?` · Mã GD ${escape(payment.transactionRef)}`:''}</span>
+            </article>`).join(''):'<p class="subtext">Backend chưa ghi nhận giao dịch thanh toán chi tiết.</p>'}
+          </section>`;
+        productTypeSelect.value=order.productType||inferredProductType(order);
+        updateOrderReviewPanel();
+      }
+      function updateOrderReviewPanel(){
+        if(!detailOrder)return;
+        const type=productTypeSelect.value;
+        const needsArtwork=orderNeedsArtwork(detailOrder,type);
+        $('orderArtworkRule').textContent=type==='product_purchase'
+          ?'Mua sản phẩm có sẵn: không yêu cầu artwork.'
+          :type==='custom_design'
+            ?'Sản phẩm thiết kế/tùy chỉnh: cần artwork cho từng dòng trước khi duyệt.'
+            :needsArtwork
+              ?'Có dấu hiệu tùy chỉnh: cần artwork cho các dòng đã tùy chỉnh trước khi duyệt.'
+              :'Không phát hiện tùy chỉnh cần artwork.';
+        const confirmed=orderReviewConfirmed(detailOrder);
+        $('orderReviewState').textContent=confirmed
+          ?`Đã xác nhận${detailOrder.adminReviewConfirmedAt?` lúc ${formatDateTime(detailOrder.adminReviewConfirmedAt)}`:''}.`
+          :'Chưa xác nhận; các thao tác duyệt, xem file và CMYK vẫn bị khóa.';
+        $('confirmOrderDetails').textContent=detailOrder.adminReviewConfirmedAt?'Xác nhận / cập nhật phân loại':'Xác nhận thông tin đơn';
+      }
+      async function confirmOrderDetails(){
+        if(!detailOrder)return;
+        const button=$('confirmOrderDetails');
+        button.disabled=true;
+        try{
+          if(detailOrder.isBackendOrder){
+            const updated=await api.confirmAdminOrderReview(detailOrder.id,productTypeSelect.value);
+            dashboardData.productionOrders=dashboardData.productionOrders.map(order=>order.id===updated.id?mapProductionOrder(updated):order);
+            detailOrder=dashboardData.productionOrders.find(order=>order.id===updated.id);
+          }else{
+            const confirmedAt=new Date().toISOString();
+            mockOrderReviews.set(detailOrder.id,{productType:productTypeSelect.value,confirmedAt});
+            detailOrder={...detailOrder,productType:productTypeSelect.value,adminReviewConfirmedAt:confirmedAt};
+            dashboardData.productionOrders=dashboardData.productionOrders.map(order=>order.id===detailOrder.id?detailOrder:order);
+          }
+          reviewDirtyIds.delete(detailOrder.id);
+          renderOrders();
+          renderOrderDetails(detailOrder);
+          notify('Đã xác nhận thông tin và phân loại đơn hàng.');
+        }catch(error){notify(error.message,true);}
+        finally{button.disabled=false;}
+      }
+      function openOrderDetails(order){
+        detailOrder=order;
+        renderOrderDetails(order);
+        detailDialog.showModal();
+      }
+      $('closeOrderDetail').addEventListener('click',()=>detailDialog.close());
+      productTypeSelect.addEventListener('change',()=>{
+        if(!detailOrder)return;
+        const savedType=detailOrder.productType||inferredProductType(detailOrder);
+        const mockReview=mockOrderReviews.get(detailOrder.id);
+        const confirmedType=detailOrder.isBackendOrder?savedType:mockReview?.productType;
+        if(confirmedType===productTypeSelect.value)reviewDirtyIds.delete(detailOrder.id);
+        else reviewDirtyIds.add(detailOrder.id);
+        selectedIds.delete(detailOrder.id);
+        updateOrderReviewPanel();
+        renderOrders();
+      });
+      $('confirmOrderDetails').addEventListener('click',()=>void confirmOrderDetails());
       function renderOrders(){
         const selectedFilter=$('statusFilter').value;
         const query=$('quickSearch').value.trim().toLocaleLowerCase('vi');
@@ -382,17 +601,34 @@
           (!selectedFilter||order.status===selectedFilter)&&
           (!query||`${order.id} ${order.customer} ${order.product}`.toLocaleLowerCase('vi').includes(query))
         );
-        $('orderRows').innerHTML=orders.map(order=>`<tr data-order-row="${escape(order.id)}">
-          <td class="check-cell"><input class="order-check" type="checkbox" value="${escape(order.id)}" aria-label="Chọn đơn ${escape(order.id)}"${selectedIds.has(order.id)?' checked':''}></td>
+        const selectableOrders=orders.filter(order=>
+          order.status==='Chờ duyệt file'&&orderReviewConfirmed(order)&&hasRequiredArtwork(order)
+        );
+        $('orderRows').innerHTML=orders.map(order=>{
+          const reviewConfirmed=orderReviewConfirmed(order);
+          const hasArtwork=hasRequiredArtwork(order);
+          const canApprove=order.status==='Chờ duyệt file'&&reviewConfirmed&&hasArtwork;
+          const reviewDisabledTitle=reviewConfirmed?'Chưa có đủ file artwork bắt buộc.':'Mở Chi tiết và xác nhận thông tin đơn trước.';
+          const approveAction=order.status==='Chờ duyệt file'
+            ?`<button type="button" data-action="approve" data-id="${escape(order.id)}"${canApprove?'':` disabled title="${escape(reviewDisabledTitle)}"`}>Duyệt</button>`
+            :'';
+          const hasFile=Boolean(order.artworkFileUrl||order.items?.some(item=>item.artworkFileUrl));
+          const fileActionEnabled=reviewConfirmed&&hasFile;
+          const fileDisabledTitle=reviewConfirmed?'Chưa có file in đính kèm.':'Mở Chi tiết và xác nhận thông tin đơn trước.';
+          const cmykDisabledTitle=reviewConfirmed?'Không có file để kiểm tra CMYK.':'Mở Chi tiết và xác nhận thông tin đơn trước.';
+          return `<tr data-order-row="${escape(order.id)}">
+          <td class="check-cell"><input class="order-check" type="checkbox" value="${escape(order.id)}" aria-label="Chọn đơn ${escape(order.id)}"${selectedIds.has(order.id)?' checked':''}${selectableOrders.some(item=>item.id===order.id)?'':' disabled'}></td>
           <td><span class="order-number">${escape(order.id)}</span><span class="subtext">${escape(order.date)}</span></td>
           <td>${escape(order.customer)}</td>
           <td><strong>${escape(order.product)}</strong><span class="subtext spec">${escape(order.specs)} · ${Number(order.quantity).toLocaleString('vi-VN')} sản phẩm</span></td>
           <td class="amount">${money(order.total)}</td>
-          <td><span class="status" data-status="${escape(order.status)}">${escape(order.status)}</span></td>
-          <td><div class="row-actions"><button type="button" data-action="file" data-id="${escape(order.id)}">Xem file in</button><button type="button" class="cmyk" data-action="cmyk" data-id="${escape(order.id)}">Kiểm tra CMYK</button><button type="button" data-action="detail" data-id="${escape(order.id)}">Chi tiết</button></div></td>
-        </tr>`).join('')||'<tr><td class="empty-row" colspan="7">Không có đơn hàng phù hợp.</td></tr>';
-        $('selectAll').checked=orders.length>0&&orders.every(order=>selectedIds.has(order.id));
-        $('selectAll').indeterminate=orders.some(order=>selectedIds.has(order.id))&&!$('selectAll').checked;
+          <td><span class="status" data-status="${escape(order.status)}">${escape(order.status)}</span>${order.status==='Chờ duyệt file'&&!hasArtwork&&orderNeedsArtwork(order)?'<span class="subtext">Thiếu artwork; chưa thể duyệt</span>':''}${!reviewConfirmed?'<span class="subtext">Cần xác nhận Chi tiết</span>':''}</td>
+          <td><div class="row-actions">${approveAction}<button type="button" data-action="file" data-id="${escape(order.id)}"${fileActionEnabled?'':` disabled title="${escape(fileDisabledTitle)}"`}>Xem file in</button><button type="button" class="cmyk" data-action="cmyk" data-id="${escape(order.id)}"${fileActionEnabled?'':` disabled title="${escape(cmykDisabledTitle)}"`}>Kiểm tra CMYK</button><button type="button" data-action="detail" data-id="${escape(order.id)}">Chi tiết</button></div></td>
+        </tr>`;
+        }).join('')||'<tr><td class="empty-row" colspan="7">Không có đơn hàng phù hợp.</td></tr>';
+        $('selectAll').disabled=selectableOrders.length===0;
+        $('selectAll').checked=selectableOrders.length>0&&selectableOrders.every(order=>selectedIds.has(order.id));
+        $('selectAll').indeterminate=selectableOrders.some(order=>selectedIds.has(order.id))&&!$('selectAll').checked;
       }
       async function renderMembers(){
         try{
@@ -483,7 +719,34 @@
         });
       });
       function selectedOrderIds(){return [...selectedIds];}
-      function refresh(){dashboardData=api.getAdminDashboardData();renderKpis();renderChart();renderRfqs();renderOrders();}
+      async function approveProductionOrder(order){
+        if(!orderReviewConfirmed(order))throw new Error(`Đơn ${order.id} cần được xác nhận trong Chi tiết trước khi duyệt.`);
+        if(!hasRequiredArtwork(order))throw new Error(`Đơn ${order.id} còn thiếu artwork bắt buộc.`);
+        let updated;
+        if(order.isBackendOrder){
+          if(order.status!=='Chờ duyệt file'){
+            throw new Error(`Đơn ${order.id} không còn ở trạng thái chờ duyệt file.`);
+          }
+          const artwork=order.items?.find(item=>item.requiresArtwork&&item.artworkFileName)?.artworkFileName
+            ||order.artworkFileName||'';
+          updated=await api.approveOrderArtwork(order.id,{name:artwork,colorMode:'CMYK',bleedMm:3});
+        }else{
+          updated=api.approveProductionOrders([order.id])[0];
+        }
+        selectedIds.delete(order.id);
+        return updated;
+      }
+      async function refresh(){
+        dashboardData=api.getAdminDashboardData();
+        try{
+          const liveOrders=await api.getAdminProductionOrders();
+          if(liveOrders!==null)dashboardData.productionOrders=liveOrders.map(mapProductionOrder);
+        }catch(error){
+          dashboardData.productionOrders=[];
+          notify(`Không tải được đơn hàng từ Backend: ${error.message}`,true);
+        }
+        renderKpis();renderChart();renderRfqs();renderOrders();
+      }
       $('statusFilter').addEventListener('change',renderOrders);
       $('quickSearch').addEventListener('input',()=>{
         renderOrders();
@@ -492,6 +755,7 @@
       });
       $('selectAll').addEventListener('change',event=>{
         document.querySelectorAll('.order-check').forEach(input=>{
+          if(input.disabled)return;
           input.checked=event.currentTarget.checked;
           if(input.checked)selectedIds.add(input.value);else selectedIds.delete(input.value);
         });
@@ -501,21 +765,66 @@
         if(event.target.checked)selectedIds.add(event.target.value);else selectedIds.delete(event.target.value);
         renderOrders();
       });
-      $('approveSelected').addEventListener('click',()=>{
+      $('approveSelected').addEventListener('click',async()=>{
         try{
-          const updated=api.approveProductionOrders(selectedOrderIds());
-          updated.forEach(order=>selectedIds.delete(order.id));
-          refresh();
-          notify(`Đã duyệt ${updated.length} đơn hàng.`);
-        }catch(error){notify(error.message,true);}
+          const ids=selectedOrderIds();
+          const selectedOrders=ids.map(id=>dashboardData.productionOrders.find(order=>order.id===id)).filter(Boolean);
+          if(!selectedOrders.length)throw new Error('Hãy chọn ít nhất một đơn hàng để duyệt.');
+          if(selectedOrders.some(order=>order.isBackendOrder)){
+            if(selectedOrders.some(order=>!order.isBackendOrder))throw new Error('Không thể duyệt chung đơn demo và đơn Backend.');
+            for(const order of selectedOrders){
+              await approveProductionOrder(order);
+              selectedIds.delete(order.id);
+            }
+          }else{
+            const updated=api.approveProductionOrders(ids);
+            updated.forEach(order=>selectedIds.delete(order.id));
+          }
+          await refresh();
+          notify(`Đã duyệt ${selectedOrders.length} đơn hàng.`);
+        }catch(error){
+          await refresh();
+          notify(error.message,true);
+        }
       });
-      $('orderRows').addEventListener('click',event=>{
+      $('orderRows').addEventListener('click',async event=>{
         const action=event.target.closest('[data-action]');
         if(!action)return;
         const order=dashboardData.productionOrders.find(item=>item.id===action.dataset.id);
-        if(action.dataset.action==='cmyk')notify(`Đã mở yêu cầu kiểm tra CMYK cho đơn ${order.id}.`);
-        else if(action.dataset.action==='file')notify(`Đang mở file in của đơn ${order.id}.`);
-        else notify(`${order.id} · ${order.product} · ${money(order.total)}.`);
+        if(!order){notify('Không tìm thấy đơn hàng cần thao tác.',true);return;}
+        if(action.dataset.action==='detail'){
+          openOrderDetails(order);
+        }else if(action.dataset.action==='approve'){
+          action.disabled=true;
+          try{
+            await approveProductionOrder(order);
+            await refresh();
+            notify(`Đã duyệt đơn ${order.id}.`);
+          }catch(error){
+            await refresh();
+            notify(error.message,true);
+          }
+        }else if(action.dataset.action==='cmyk'){
+          if(!orderReviewConfirmed(order)){notify('Hãy mở Chi tiết và xác nhận thông tin đơn trước.',true);return;}
+          if(!hasRequiredArtwork(order)||!order.artworkFileUrl&&!order.items?.some(item=>item.artworkFileUrl)){
+            notify('Không có file artwork để kiểm tra CMYK.',true);return;
+          }
+          notify(`Đã mở yêu cầu kiểm tra CMYK cho đơn ${order.id}.`);
+        }
+        else if(action.dataset.action==='file'){
+          if(!orderReviewConfirmed(order)){notify('Hãy mở Chi tiết và xác nhận thông tin đơn trước.',true);return;}
+          const artworkUrl=order.artworkFileUrl||order.items?.find(item=>item.artworkFileUrl)?.artworkFileUrl;
+          if(!artworkUrl){notify(`Đơn ${order.id} chưa đính kèm file in.`,true);return;}
+          try{
+            const fileUrl=new URL(artworkUrl,location.href);
+            if(!['http:','https:','blob:'].includes(fileUrl.protocol))throw new Error('Đường dẫn file in không an toàn.');
+            const link=document.createElement('a');
+            link.href=fileUrl.href;
+            link.target='_blank';
+            link.rel='noopener noreferrer';
+            link.click();
+          }catch(error){notify(error.message,true);}
+        }
       });
       $('memberRows').addEventListener('click',async event=>{
         const reset=event.target.closest('[data-reset-member]');
@@ -560,7 +869,11 @@
       const money=value=>`${Math.round(Number(value)||0).toLocaleString('vi-VN')} ₫`;
       if(window.EPackMockDb.getSession()?.role!=='Admin')return;
       auth.requireRole(window.EPackMockDb.getSession(),['Admin']);
-      function render(){
+      async function render(){
+        if(await api.isApiFeatureEnabled('USE_REAL_RFQ_API')){
+          section.hidden=true;
+          return;
+        }
         const orders=api.getOrders('admin').filter(order=>order.status==='FILE_REVIEW');
         section.hidden=false;
         list.innerHTML=orders.map(order=>`<article class="dashboard-card"><div class="dashboard-card-head"><div><span class="muted small">${escape(order.id)}</span><h3>${escape(order.productName)}</h3></div><strong>${money(order.totalAmount??order.total)}</strong></div><p>${escape(order.artworkFileName||'Chưa đính kèm artwork')}</p>${order.artworkFileName?`<button class="button button-kraft" type="button" data-approve-mock-artwork="${escape(order.id)}">Duyệt file đạt chuẩn → Sản xuất</button>`:'<p class="muted small">Cần có file artwork trước khi duyệt.</p>'}</article>`).join('')||'<div class="empty-state">Không có đơn sandbox đang chờ duyệt file.</div>';

@@ -268,6 +268,21 @@
           artworkThumbnailUrl:artworkAsset?.thumbnailUrl||''
         };
       }
+      function purchaseType(config){
+        const defaultDimensions=Array.isArray(product.dimensions)?product.dimensions:[];
+        const dimensionsChanged=config.dimensions.length!==defaultDimensions.length
+          ||config.dimensions.some((value,index)=>Number(value)!==Number(defaultDimensions[index]));
+        const categoryMaterials=categories.find(item=>item.key===product.category)?.materials||[product.material];
+        const defaultMaterial=categoryMaterials.includes(product.material)?product.material:categoryMaterials[0];
+        const finishOptions=finishesByCategory[product.category]||[];
+        const defaultFinish=finishOptions.includes(product.finish)?product.finish:finishOptions[0]||product.finish;
+        const customized=studio||Boolean(config.artworkFileUrl||config.artworkFileName
+          ||config.logoUrl||config.logoFileName||config.hideEpackMark)
+          ||dimensionsChanged
+          ||String(config.material||'').trim()!==String(defaultMaterial||'').trim()
+          ||String(config.finish||'').trim()!==String(defaultFinish||'').trim();
+        return customized?'custom_design':'product_purchase';
+      }
       async function saveCurrentDesign(config){
         const saved=savedConfig(config);
         return store.saveDesign({
@@ -458,8 +473,9 @@
         addingToCart=true;
         $('addToCart').disabled=true;
         try{
-          const design=await saveCurrentDesign(config);
-          store.addToCart(product.id,{...config,savedDesignId:design?.id||''});
+          const classifiedConfig={...config,purchaseType:purchaseType(config)};
+          const design=await saveCurrentDesign(classifiedConfig);
+          store.addToCart(product.id,{...classifiedConfig,savedDesignId:design?.id||''});
           ui.toast('Đã thêm mẫu và thông số vào giỏ hàng.');
         }catch(error){ui.toast(error.message,true);}
         finally{
@@ -486,7 +502,7 @@
         const validationError=configurationError(config);
         if(validationError){ui.toast(validationError,true);return;}
         try{
-          const design=await saveCurrentDesign(config);
+          const design=await saveCurrentDesign({...config,purchaseType:'custom_design'});
           const rfq=await window.EPackApiService.createRfq({
             productId:product.id,
             savedDesignId:design.id,

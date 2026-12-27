@@ -1,6 +1,8 @@
 const path = require('node:path');
 const express = require('express');
 const cors = require('cors');
+const helmet = require('helmet');
+const { rateLimit } = require('express-rate-limit');
 const dotenv = require('dotenv');
 const { createDatabase, resolveDatabasePath } = require('./db');
 const { createChatService } = require('./services/chatService');
@@ -25,6 +27,31 @@ const BACKEND_ROOT = path.resolve(__dirname, '..');
 dotenv.config({ path: path.join(BACKEND_ROOT, '.env') });
 
 const allowedLocalOrigin = /^https?:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?$/i;
+const SAFE_HTTP_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
+
+function getRequestOrigin(request) {
+  const origin = request.get('origin');
+  if (origin) return origin;
+  const referer = request.get('referer');
+  if (!referer) return '';
+  try {
+    return new URL(referer).origin;
+  } catch {
+    return 'invalid';
+  }
+}
+
+function isAllowedRequestOrigin(request, origin, configuredOrigins) {
+  if (origin === 'null') return false;
+  if (allowedLocalOrigin.test(origin) || configuredOrigins.has(origin)) return true;
+  try {
+    const parsedOrigin = new URL(origin);
+    const protocol = request.secure ? 'https:' : 'http:';
+    return parsedOrigin.origin === `${protocol}//${request.get('host')}`;
+  } catch {
+    return false;
+  }
+}
 
 function createApp({
   db = createDatabase(resolveDatabasePath()),
@@ -44,7 +71,35 @@ function createApp({
   const configuredOrigins = new Set(
     String(allowedOrigins || '').split(',').map(origin => origin.trim()).filter(Boolean)
   );
-  const replyToChat = createChatService({ apiKey: geminiApiKey, generateReply });
+  const preventCrossSiteRequests = (request, response, next) => {
+    if (SAFE_HTTP_METHODS.has(request.method)) return next();
+    const origin = getRequestOrigin(request);
+    if (!origin || isAllowedRequestOrigin(request, origin, configuredOrigins)) return next();
+    return response.status(403).json({ error: 'Yêu cầu từ nguồn không được phép.' });
+  };
+  const apiRateLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    limit: 300,
+    standardHeaders: 'draft-8',
+    legacyHeaders: false,
+    skip: request => request.path === '/payments/ipn',
+    message: { error: 'Quá nhiều yêu cầu. Vui lòng thử lại sau.' }
+  });
+  const loginRateLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    limit: 10,
+    standardHeaders: 'draft-8',
+    legacyHeaders: false,
+    message: { error: 'Bạn đã đăng nhập sai quá nhiều lần. Vui lòng thử lại sau 15 phút.' }
+  });
+  const registerRateLimiter = rateLimit({
+    windowMs: 60 * 60 * 1000,
+    limit: 5,
+    standardHeaders: 'draft-8',
+    legacyHeaders: false,
+    message: { error: 'Bạn đã gửi quá nhiều yêu cầu đăng ký. Vui lòng thử lại sau.' }
+  });
+  const replyToChat = createChatService({ db, apiKey: geminiApiKey, generateReply });
   const siteContentService = createSiteContentService(db);
   const merchantPaymentProfileService = createMerchantPaymentProfileService(db);
   const authService = createAuthService({ db, jwtSecret, siteContentService });
@@ -55,6 +110,10 @@ function createApp({
     sandboxSecret: sandboxPaymentSecret
   });
 
+  app.use(helmet({
+    crossOriginResourcePolicy: { policy: 'cross-origin' }
+  }));
+  app.use(preventCrossSiteRequests);
   app.use(cors({
     origin(origin, callback) {
       if (!origin || allowedLocalOrigin.test(origin) || configuredOrigins.has(origin)) return callback(null, true);
@@ -63,6 +122,7 @@ function createApp({
       return callback(error);
     }
   }));
+  app.use('/api', apiRateLimiter);
   app.use(express.json({ limit: '64kb' }));
   app.use('/uploads', express.static(uploadsDirectory, {
     dotfiles: 'deny',
@@ -84,7 +144,7 @@ function createApp({
       next(error);
     }
   });
-  app.use('/api/auth', createAuthRouter({ authService }));
+  app.use('/api/auth', createAuthRouter({ authService, loginRateLimiter, registerRateLimiter }));
   app.use('/api/admin', createAdminRouter({
     db,
     authMiddleware,
@@ -96,7 +156,12 @@ function createApp({
   app.use('/api/pricing', createPricingRouter({ db }));
   app.use('/api/vouchers', createVoucherRouter({ db, authMiddleware }));
   app.use('/api/rfqs', createRfqRouter({ db, authMiddleware }));
-  app.use('/api/orders', createOrderRouter({ db, authMiddleware }));
+  app.use('/api/orders', createOrderRouter({
+    db,
+    authMiddleware,
+    uploadDirectory: uploadsDirectory,
+    publicBaseUrl: uploadsPublicBaseUrl
+  }));
   app.use('/api/workshops', createWorkshopRouter({ db, authMiddleware }));
   app.use('/api/payments', createPaymentRouter({
     authMiddleware, paymentService, merchantPaymentProfileService
@@ -107,7 +172,7 @@ function createApp({
     db,
     authMiddleware
   }));
-  app.use('/api/chat', createChatRouter({ replyToChat }));
+  app.use('/api/chat', createChatRouter({ replyToChat, authMiddleware }));
 
   app.use((error, request, response, next) => {
     if (response.headersSent) return next(error);

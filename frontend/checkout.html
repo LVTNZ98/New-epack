@@ -18,7 +18,17 @@
   [FILES-SYNC: frontend/checkout.html, frontend/js/app.js, frontend/js/businessRules/authRules.js, backend/src/routes/auth.js (đích)]
   ============================================================================ -->
   <main class="wrap">
-    <header class="page-head"><span class="eyebrow"><i></i> Đơn hàng của bạn</span><h1>Giỏ hàng &amp; gửi yêu cầu</h1><p>Kiểm tra quy cách tùy chỉnh, áp dụng voucher và gửi yêu cầu tới xưởng.</p></header>
+    <header class="page-head checkout-heading">
+      <div>
+        <span class="eyebrow"><i></i> Đơn hàng của bạn</span>
+        <h1>Giỏ hàng &amp; gửi yêu cầu</h1>
+        <p>Kiểm tra quy cách tùy chỉnh, áp dụng voucher và gửi yêu cầu tới xưởng.</p>
+      </div>
+      <div class="checkout-heading-actions">
+        <a class="btn btn-outline btn-small" href="buyer-dashboard.html#buyer-orders">Đơn hàng &amp; thanh toán →</a>
+        <p class="muted small">Theo dõi đơn đã tạo và tiếp tục thanh toán trong dashboard khách hàng.</p>
+      </div>
+    </header>
     <div id="checkoutSuccess" class="panel" style="margin-bottom:20px;background:var(--mint);border-color:var(--mint-line)" hidden></div>
     <div class="cart-layout">
       <section>

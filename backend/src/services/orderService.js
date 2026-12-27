@@ -53,13 +53,42 @@ function mapStatus(row) {
   return row.status;
 }
 
+function getDimensionValues(value) {
+  const parsed = Array.isArray(value) ? value : Object.values(value || {});
+  return parsed.filter(item => item !== undefined && item !== null && item !== '')
+    .map(Number);
+}
+
+function isCustomOrderItem(item, sourceType) {
+  if (sourceType === 'rfq') return true;
+  const config = item.config;
+  if (config.artworkFileUrl || config.artworkFileName || config.artworkThumbnailUrl
+    || config.logoUrl || config.logoFileName || config.logoName || config.logoThumbnailUrl
+    || config.hideEpackMark === true || config.removeEpackLogo === true) return true;
+  if (config.purchaseType === 'custom_design') return true;
+  if (config.purchaseType === 'product_purchase') return false;
+  const actualDimensions = getDimensionValues(config.dimensions);
+  const catalogDimensions = getDimensionValues(parseJson(item.default_dimensions_json, []));
+  if (actualDimensions.length && catalogDimensions.length
+    && (actualDimensions.length !== catalogDimensions.length
+      || actualDimensions.some((value, index) => value !== catalogDimensions[index]))) return true;
+  const material = String(config.material || '').trim().toLocaleLowerCase('vi');
+  const catalogMaterial = String(item.default_material || '').trim().toLocaleLowerCase('vi');
+  if (material && catalogMaterial && material !== catalogMaterial) return true;
+  const finish = String(config.finish || '').trim().toLocaleLowerCase('vi');
+  const catalogFinish = String(item.default_finish || '').trim().toLocaleLowerCase('vi');
+  return Boolean(finish && catalogFinish && finish !== catalogFinish);
+}
+
 function loadOrder(db, orderId) {
   const row = db.prepare(`
     SELECT o.*, r.rfq_code, r.status AS rfq_status, u.full_name AS buyer_name,
+      u.email AS buyer_email, u.phone AS buyer_phone,
       w.workshop_name, v.id AS variant_id, v.name AS product_name, v.material AS variant_material,
       c.slug AS category_slug, d.id AS design_id, d.design_name, d.config_json AS design_config,
       d.artwork_file_url, d.preview_image_url, d.preflight_status,
-      oi.quantity AS item_quantity, oi.unit_price AS item_unit_price, oi.line_total AS item_line_total
+      oi.quantity AS item_quantity, oi.unit_price AS item_unit_price, oi.line_total AS item_line_total,
+      v.dimensions_json AS default_dimensions_json, v.print_spec AS default_finish
     FROM orders o
     JOIN users u ON u.id = o.user_id
     LEFT JOIN print_workshops w ON w.id = o.workshop_id
@@ -80,6 +109,75 @@ function loadOrder(db, orderId) {
   const totalAmount = Number(row.total_amount);
   const quantity = Number(row.item_quantity || 0);
   const unitPrice = Number(row.item_unit_price || 0);
+  const review = db.prepare(`
+    SELECT product_type, confirmed_by, confirmed_at
+    FROM admin_order_reviews WHERE order_id = ?
+  `).get(row.id) || null;
+  const sourceType = row.rfq_id ? 'rfq' : 'catalog';
+  const items = db.prepare(`
+    SELECT oi.id, oi.variant_id, oi.saved_design_id, oi.quantity, oi.unit_price, oi.line_total,
+      v.name AS product_name, v.material AS variant_material, d.config_json AS design_config,
+      d.artwork_file_url, d.preview_image_url, v.dimensions_json AS default_dimensions_json,
+      v.print_spec AS default_finish
+    FROM order_items oi
+    LEFT JOIN product_variants v ON v.id = oi.variant_id
+    LEFT JOIN saved_designs d ON d.id = oi.saved_design_id
+    WHERE oi.order_id = ?
+    ORDER BY oi.id
+  `).all(row.id).map(item => {
+    const itemConfig = parseJson(item.design_config, {});
+    const inferredProductType = isCustomOrderItem({
+      config: itemConfig,
+      default_dimensions_json: item.default_dimensions_json,
+      default_material: item.variant_material,
+      default_finish: item.default_finish
+    }, sourceType) ? 'custom_design' : 'product_purchase';
+    const productType = review?.product_type || inferredProductType;
+    const requiresArtwork = productType === 'custom_design'
+      || (productType === 'other' && inferredProductType === 'custom_design');
+    return {
+      itemId: String(item.id),
+      productId: item.variant_id === null ? '' : String(item.variant_id),
+      productName: item.product_name || '',
+      variantId: item.variant_id,
+      savedDesignId: item.saved_design_id === null ? '' : String(item.saved_design_id),
+      quantity: Number(item.quantity),
+      unitPrice: Number(item.unit_price),
+      lineTotal: Number(item.line_total),
+      dimensions: itemConfig.dimensions || specs.dimensions || {},
+      material: itemConfig.material || specs.material || item.variant_material || '',
+      artworkFileUrl: item.artwork_file_url || '',
+      artworkFileName: itemConfig.artworkFileName || '',
+      artworkThumbnailUrl: itemConfig.artworkThumbnailUrl || item.preview_image_url || '',
+      inferredProductType,
+      requiresArtwork
+    };
+  });
+  const inferredProductType = items.some(item => item.inferredProductType === 'custom_design')
+    ? 'custom_design'
+    : items.length ? 'product_purchase' : 'other';
+  const productType = review?.product_type || inferredProductType;
+  const payments = db.prepare(`
+    SELECT payment_code, method, payment_type, amount, status, transaction_ref,
+      paid_at, created_at
+    FROM payments
+    WHERE order_id = ?
+    ORDER BY COALESCE(paid_at, created_at), id
+  `).all(row.id).map(payment => ({
+    paymentCode: payment.payment_code,
+    method: payment.method,
+    paymentType: payment.payment_type,
+    amount: Number(payment.amount),
+    status: payment.status,
+    transactionRef: payment.transaction_ref || '',
+    paidAt: payment.paid_at || '',
+    createdAt: payment.created_at
+  }));
+  const latestPaidAt = payments
+    .filter(payment => payment.status === 'success')
+    .map(payment => payment.paidAt)
+    .filter(Boolean)
+    .at(-1) || '';
   const whiteLabelFee = config.hideEpackMark === true || specs.hideEpackMark === true
     ? WHITE_LABEL_FEE
     : Math.max(0, subtotal - Number(row.item_line_total || 0));
@@ -91,6 +189,8 @@ function loadOrder(db, orderId) {
     fixedPrice: row.rfq_id ? false : true,
     userId: String(row.user_id),
     buyerName: row.buyer_name,
+    buyerEmail: row.buyer_email || '',
+    buyerPhone: row.buyer_phone || '',
     workshopId: row.workshop_id === null ? '' : String(row.workshop_id),
     supplierId: row.workshop_id === null ? '' : String(row.workshop_id),
     supplierName: row.workshop_name || '',
@@ -125,6 +225,12 @@ function loadOrder(db, orderId) {
     total: totalAmount,
     depositAmount: Number(row.deposit_amount),
     paymentStatus: row.payment_status === 'deposit_paid' ? 'deposited' : row.payment_status,
+    payments,
+    paidAt: latestPaidAt,
+    inferredProductType,
+    productType,
+    adminReviewConfirmedAt: review?.confirmed_at || '',
+    adminReviewConfirmedBy: review?.confirmed_by || null,
     status: mapStatus(row),
     preflightStatus: row.preflight_status || 'pending',
     voucherId: row.voucher_id,
@@ -133,14 +239,7 @@ function loadOrder(db, orderId) {
       : '',
     notes: row.notes || '',
     createdAt: row.created_at,
-    items: [{
-      productId: row.variant_id === null ? '' : String(row.variant_id),
-      variantId: row.variant_id,
-      savedDesignId: row.design_id === null ? '' : String(row.design_id),
-      quantity,
-      unitPrice,
-      lineTotal: Number(row.item_line_total || 0)
-    }]
+    items
   };
 }
 
@@ -298,6 +397,12 @@ function listOrders(db, user) {
         }
         : null;
     }
+    if (user.role !== 'Admin') {
+      delete order.buyerEmail;
+      delete order.buyerPhone;
+      delete order.payments;
+      delete order.paidAt;
+    }
     return order;
   });
   const summary = user.role === 'Admin' ? db.prepare(`
@@ -335,7 +440,7 @@ function cancelOrder(db, user, identifier) {
 }
 
 function getOwnedOrder(db, user, identifier) {
-  const row = db.prepare('SELECT id, user_id, workshop_id FROM orders WHERE order_code = ? OR CAST(id AS TEXT) = ?')
+  const row = db.prepare('SELECT id, order_code, user_id, workshop_id FROM orders WHERE order_code = ? OR CAST(id AS TEXT) = ?')
     .get(String(identifier), String(identifier));
   if (!row) throw httpError('Không tìm thấy đơn hàng.', 404);
   if (user.role === 'Customer' && row.user_id !== user.id) throw httpError('Bạn không có quyền truy cập đơn hàng này.', 403);
@@ -346,16 +451,120 @@ function getOwnedOrder(db, user, identifier) {
   return row;
 }
 
+function confirmAdminOrderReview(db, user, identifier, input = {}) {
+  if (user.role !== 'Admin') throw httpError('Chỉ Admin mới được xác nhận thông tin đơn hàng.', 403);
+  const order = getOwnedOrder(db, user, identifier);
+  const productType = String(input.productType || '');
+  if (!['product_purchase', 'custom_design', 'other'].includes(productType)) {
+    throw httpError('Loại sản phẩm không hợp lệ.');
+  }
+  db.prepare(`
+    INSERT INTO admin_order_reviews (order_id, product_type, confirmed_by, confirmed_at)
+    VALUES (?, ?, ?, CURRENT_TIMESTAMP)
+    ON CONFLICT(order_id) DO UPDATE SET
+      product_type = excluded.product_type,
+      confirmed_by = excluded.confirmed_by,
+      confirmed_at = CURRENT_TIMESTAMP
+  `).run(order.id, productType, user.id);
+  return loadOrder(db, order.id);
+}
+
+function getArtworkUploadTarget(db, user, orderIdentifier, itemIdentifier) {
+  if (user.role !== 'Customer') throw httpError('Chỉ khách hàng mới có thể tải artwork lên đơn hàng.', 403);
+  const order = getOwnedOrder(db, user, orderIdentifier);
+  const itemId = Number(itemIdentifier);
+  if (!Number.isSafeInteger(itemId) || itemId <= 0) throw httpError('Dòng sản phẩm không hợp lệ.');
+  const item = db.prepare(`
+    SELECT oi.id, oi.saved_design_id, oi.variant_id, v.name AS product_name,
+      d.user_id AS design_user_id, d.artwork_file_url
+    FROM order_items oi
+    JOIN product_variants v ON v.id = oi.variant_id
+    LEFT JOIN saved_designs d ON d.id = oi.saved_design_id
+    WHERE oi.id = ? AND oi.order_id = ?
+  `).get(itemId, order.id);
+  if (!item) throw httpError('Không tìm thấy dòng sản phẩm trong đơn hàng.', 404);
+  if (item.saved_design_id && item.design_user_id !== user.id) {
+    throw httpError('Thiết kế không thuộc tài khoản của bạn.', 403);
+  }
+  const orderState = db.prepare('SELECT status, payment_status FROM orders WHERE id = ?').get(order.id);
+  if (orderState.status !== 'confirmed' || !['paid', 'deposit_paid'].includes(orderState.payment_status)) {
+    throw httpError('Chỉ đơn đã thanh toán và đang chờ duyệt file mới nhận artwork.', 409);
+  }
+  const orderDetails = loadOrder(db, order.id);
+  const orderItem = orderDetails.items.find(entry => entry.itemId === String(itemId));
+  if (!orderItem?.requiresArtwork) {
+    throw httpError('Đơn hàng được xác định là sản phẩm mua sẵn, không cần artwork.', 409);
+  }
+  if (item.artwork_file_url) throw httpError('Dòng sản phẩm này đã có artwork.', 409);
+  return { order, item };
+}
+
+function attachOrderArtwork(db, user, orderIdentifier, itemIdentifier, asset) {
+  const { order, item } = getArtworkUploadTarget(db, user, orderIdentifier, itemIdentifier);
+  const fileName = String(asset?.fileName || '').split(/[\\/]/).pop().trim().slice(0, 255);
+  if (!fileName || typeof asset?.fileUrl !== 'string' || !asset.fileUrl.trim()) {
+    throw httpError('Thông tin file artwork không hợp lệ.');
+  }
+  const config = item.saved_design_id
+    ? parseJson(db.prepare('SELECT config_json FROM saved_designs WHERE id = ?').get(item.saved_design_id)?.config_json, {})
+    : {};
+  const savedConfig = {
+    ...config,
+    artworkFileName: fileName,
+    artworkThumbnailUrl: ''
+  };
+  const attach = db.transaction(() => {
+    const currentTarget = getArtworkUploadTarget(db, user, orderIdentifier, itemIdentifier);
+    if (currentTarget.item.saved_design_id) {
+      const updated = db.prepare(`
+        UPDATE saved_designs
+        SET artwork_file_url = ?, preview_image_url = NULL, config_json = ?,
+          preflight_status = 'pending', updated_at = CURRENT_TIMESTAMP
+        WHERE id = ? AND user_id = ? AND COALESCE(artwork_file_url, '') = ''
+      `).run(asset.fileUrl, JSON.stringify(savedConfig), currentTarget.item.saved_design_id, user.id);
+      if (updated.changes !== 1) throw httpError('Artwork vừa được cập nhật; vui lòng tải lại đơn hàng.', 409);
+    } else {
+      const created = db.prepare(`
+        INSERT INTO saved_designs
+          (user_id, variant_id, design_name, config_json, artwork_file_url, status)
+        VALUES (?, ?, ?, ?, ?, 'submitted')
+      `).run(
+        user.id,
+        currentTarget.item.variant_id,
+        `Artwork ${order.order_code} - ${currentTarget.item.product_name}`.slice(0, 120),
+        JSON.stringify(savedConfig),
+        asset.fileUrl
+      );
+      const linked = db.prepare(`
+        UPDATE order_items SET saved_design_id = ?
+        WHERE id = ? AND order_id = ? AND saved_design_id IS NULL
+      `).run(Number(created.lastInsertRowid), currentTarget.item.id, order.id);
+      if (linked.changes !== 1) throw httpError('Dòng sản phẩm vừa được cập nhật; vui lòng tải lại đơn hàng.', 409);
+    }
+    return loadOrder(db, order.id);
+  });
+  return attach.immediate();
+}
+
 function updatePreflight(db, user, identifier, input = {}) {
   const row = getOwnedOrder(db, user, identifier);
   if (!['Supplier', 'Admin'].includes(user.role)) throw httpError('Chỉ Supplier hoặc Admin mới được kiểm duyệt file.', 403);
   const order = loadOrder(db, row.id);
   if (order.status !== 'FILE_REVIEW') throw httpError('Chỉ đơn đang chờ duyệt file mới được kiểm tra.', 409);
+  if (user.role === 'Admin' && !order.adminReviewConfirmedAt) {
+    throw httpError('Admin cần mở Chi tiết và xác nhận thông tin đơn trước khi duyệt.', 409);
+  }
+  if (order.items.some(item =>
+    item.requiresArtwork && (!item.artworkFileUrl || !item.artworkFileName)
+  )) {
+    throw httpError('Cần đính kèm file artwork cho từng dòng sản phẩm thiết kế trước khi duyệt.', 409);
+  }
   const result = String(input.result || input.status || '').toUpperCase();
   if (!['PASSED', 'ERROR_RGB', 'ERROR_BLEED'].includes(result)) throw httpError('Kết quả preflight không hợp lệ.');
   const updated = db.transaction(() => {
-    const items = db.prepare('SELECT saved_design_id FROM order_items WHERE order_id = ? AND saved_design_id IS NOT NULL')
-      .all(row.id);
+    const items = order.items
+      .filter(item => item.requiresArtwork && item.savedDesignId)
+      .map(item => ({ saved_design_id: Number(item.savedDesignId) }));
     for (const item of items) {
       db.prepare(`
         UPDATE saved_designs SET preflight_status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?
@@ -367,6 +576,12 @@ function updatePreflight(db, user, identifier, input = {}) {
     }
     return loadOrder(db, row.id);
   })();
+  if (user.role !== 'Admin') {
+    delete updated.buyerEmail;
+    delete updated.buyerPhone;
+    delete updated.payments;
+    delete updated.paidAt;
+  }
   return { ...updated, preflightResult: result, preflightNotes: String(input.notes || '').trim().slice(0, 1000) };
 }
 
@@ -380,7 +595,12 @@ function updateOrderStatus(db, user, identifier, input = {}) {
   if (allowed[current] !== next) throw httpError('Chỉ có thể cập nhật tiến độ theo thứ tự sản xuất, giao hàng, hoàn thành.', 409);
   db.prepare('UPDATE orders SET status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?')
     .run(transitions[next], row.id);
-  return loadOrder(db, row.id);
+  const updated = loadOrder(db, row.id);
+  delete updated.buyerEmail;
+  delete updated.buyerPhone;
+  delete updated.payments;
+  delete updated.paidAt;
+  return updated;
 }
 
 module.exports = {
@@ -390,6 +610,9 @@ module.exports = {
   listOrders,
   cancelOrder,
   getOwnedOrder,
+  confirmAdminOrderReview,
+  getArtworkUploadTarget,
+  attachOrderArtwork,
   updatePreflight,
   updateOrderStatus,
   loadOrder,

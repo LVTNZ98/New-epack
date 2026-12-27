@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="300" height="180" viewBox="0 0 300 180">
+  <rect x="35" y="38" width="230" height="105" rx="8" fill="#ffffff" stroke="#1b4332" stroke-width="4"/>
+  <path d="M35 72h230M150 38v105" fill="none" stroke="#1b4332" stroke-width="3"/>
+  <circle cx="92" cy="106" r="17" fill="#d8f3dc"/>
+  <text x="179" y="116" text-anchor="middle" font-family="Arial, sans-serif" font-size="21" font-weight="700" fill="#1b4332">TEST ART</text>
+</svg>

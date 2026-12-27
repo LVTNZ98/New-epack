@@ -12,7 +12,6 @@
   const DEFAULT_CONFIG = {
     BACKEND_TYPE: 'mock',
     API_BASE_URL: 'http://localhost:5000/api',
-    DEMO_AI_API_KEY: 'YOUR_GEMINI_OR_OPENAI_KEY_HERE',
     PAYMENT_CONFIG: {
       DEFAULT_PROVIDER: 'VNPAY'
     },
@@ -925,6 +924,14 @@
     ];
   }
 
+  async function getAdminProductionOrders() {
+    if (!(await isApiFeatureEnabled('USE_REAL_RFQ_API'))) return null;
+    const orders = await getOrders('admin');
+    return orders.filter(order =>
+      ['FILE_REVIEW', 'IN_PRODUCTION', 'Shipping', 'Completed'].includes(order.status)
+    );
+  }
+
   function getOrderById(orderId) {
     const user = window.EPackMockDb.getSession();
     if (!user) return null;
@@ -1083,9 +1090,39 @@
     return order;
   }
 
+  async function confirmAdminOrderReview(orderId, productType) {
+    const updated = await requestNode(`/orders/${encodeURIComponent(orderId)}/admin-review`, {
+      method: 'PATCH',
+      body: { productType }
+    });
+    const mapped = toFrontendOrder(updated);
+    remoteOrderCache = remoteOrderCache.map(order => order.id === mapped.id ? mapped : order);
+    return mapped;
+  }
+
+  async function uploadOrderArtwork(orderId, itemId, file) {
+    const formData = new FormData();
+    formData.append('file', file, file.name);
+    const result = await requestNode(
+      `/orders/${encodeURIComponent(orderId)}/items/${encodeURIComponent(itemId)}/artwork`,
+      { method: 'POST', body: formData }
+    );
+    if (!result.order || !Array.isArray(result.order.items)) {
+      throw new Error('Backend trả về dữ liệu đơn hàng sau upload không hợp lệ.');
+    }
+    const mapped = toFrontendOrder(result.order);
+    remoteOrderCache = remoteOrderCache.map(order => order.id === mapped.id ? mapped : order);
+    return mapped;
+  }
+
   async function approveOrderArtwork(orderId, fileInfo) {
     if (await isApiFeatureEnabled('USE_REAL_RFQ_API')) {
-      const preflight = rules.runMockPreflightCheck(fileInfo);
+      const order = remoteOrderCache.find(item => String(item.id) === String(orderId));
+      if (!order) throw new Error('Không tìm thấy đơn hàng Backend cần duyệt.');
+      const requiresArtwork = order.items?.some(item => item.requiresArtwork) === true;
+      const preflight = requiresArtwork
+        ? rules.runMockPreflightCheck(fileInfo)
+        : { status: 'PASSED', notes: 'Sản phẩm mua sẵn không yêu cầu artwork.' };
       const result = ['PASSED', 'ERROR_RGB', 'ERROR_BLEED'].includes(preflight.status)
         ? preflight.status
         : 'ERROR_BLEED';
@@ -1208,18 +1245,31 @@
   // [TECH-SPEC: POST message/history tới /api/chat, yêu cầu reply hợp lệ; API key chỉ thuộc Node server.]
   // [FILES-SYNC: frontend/js/chatService.js, frontend/js/apiService.js, backend/src/routes/chat.js (đích)]
   // ============================================================================
-  async function sendChatMessage(message, history, apiUrl, signal) {
+  async function sendChatMessage(message, history, apiUrl, signal, includeOrderStatus = false) {
     if (!apiUrl) throw new Error('API_BASE_URL chưa được cấu hình.');
+    const token = window.EPackMockDb?.getAccessToken?.();
+    if (!token) throw new Error('Vui lòng đăng nhập để sử dụng tư vấn AI.');
     const response = await fetch(`${apiUrl.replace(/\/+$/, '')}/chat`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ message, history }),
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`
+      },
+      body: JSON.stringify({ message, history, includeOrderStatus }),
       signal
     });
-    if (!response.ok) throw new Error(`Node chat API trả về HTTP ${response.status}.`);
-    const result = await response.json();
+    const result = await response.json().catch(() => ({}));
+    if (response.status === 401) window.EPackMockDb?.clearSession?.();
+    if (!response.ok) throw new Error(result.error || `Node chat API trả về HTTP ${response.status}.`);
     if (typeof result.reply !== 'string' || !result.reply.trim()) throw new Error('Node chat API trả về reply không hợp lệ.');
-    return { reply: result.reply, actions: Array.isArray(result.actions) ? result.actions : [] };
+    return {
+      reply: result.reply,
+      actions: Array.isArray(result.actions) ? result.actions : [],
+      quota: result.quota,
+      model: result.model,
+      consentRequired: result.consentRequired === true,
+      quotaExhausted: result.quotaExhausted === true
+    };
   }
 
   window.EPackApiService = {
@@ -1259,6 +1309,7 @@
     submitBid,
     acceptBid,
     getOrders,
+    getAdminProductionOrders,
     getOrderById,
     createCatalogOrder,
     createGatewayPayment,
@@ -1268,6 +1319,8 @@
     updateOrderPaymentStatus,
     updateOrderStatus,
     cancelOrder,
+    confirmAdminOrderReview,
+    uploadOrderArtwork,
     approveOrderArtwork,
     getSupplierProfile,
     saveSupplierProfile,

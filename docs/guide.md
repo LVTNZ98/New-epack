@@ -40,6 +40,8 @@ node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
 
 Để chạy demo cơ bản, giữ `DB_PATH=../Database/epack.db`; để trống Gemini và VNPay keys nếu chưa có key. Chat sẽ dùng câu trả lời dự phòng khi thiếu Gemini key; thanh toán dùng demo mode khi chưa cấu hình `VNPAY_TMN_CODE` và `VNPAY_HASH_SECRET`. Để gọi VNPay sandbox, đặt đúng bộ credentials do VNPay cấp, chọn đúng `VNPAY_URL` tương ứng với merchant, và đặt `VNPAY_RETURN_URL` trỏ về trang Dashboard không có fragment `#...`. Secret chỉ nằm trong `backend/.env`, không dán vào Frontend hoặc commit.
 
+Chat AI thật dùng SDK Gemini phía Backend. `GEMINI_MODELS` là danh sách model phân cách bằng dấu phẩy; hệ thống thử lần lượt các model đã cấu hình khi gặp lỗi model/quota/provider có thể thử lại. Mỗi lượt provider có timeout 10 giây, SDK retry nội bộ và tự động tiếp tục câu trả lời đều tắt để mỗi lượt tính quota tương ứng với một request có giới hạn rõ ràng. Mỗi lần gửi tới provider, kể cả lần lỗi và lần thử model dự phòng, được tính vào giới hạn 4 lượt trên mỗi tài khoản Customer/Supplier trong một ngày theo múi giờ Việt Nam (đổi lượt lúc 00:00). Câu trả lời FAQ có sẵn không dùng lượt AI. Câu hỏi về catalog chỉ gửi dữ liệu catalog liên quan; tra cứu đơn yêu cầu đăng nhập và người dùng phải bấm đồng ý trong hộp thoại trước khi gửi. Ngữ cảnh đơn chỉ gồm mã đơn, sản phẩm/số lượng, trạng thái, thanh toán, ngày tạo, tổng tiền và xưởng được gán; không gửi thông tin liên hệ, địa chỉ, dữ liệu thanh toán chi tiết hoặc artwork. Khi hết lượt hoặc provider lỗi, chatbot trả lời hướng dẫn dự phòng và cung cấp liên hệ `contact@epack.vn`.
+
 VNPay gọi IPN server-to-server tới URL đã đăng ký trong merchant portal, thường là `https://<api-domain>/api/payments/ipn`; URL `localhost` không nhận được callback từ Internet. Khi thử local, cần một HTTPS tunnel đã đăng ký với VNPay để nhận IPN; kết quả trả về trình duyệt cũng được Backend xác minh chữ ký trước khi cập nhật trạng thái. Môi trường VNPay chỉ dùng để thử nghiệm.
 
 ## 3. Khởi động Backend
@@ -65,6 +67,12 @@ ok     ok
 ```
 
 Để dừng Backend, quay lại PowerShell thứ nhất và nhấn `Ctrl+C`.
+
+### Bảo vệ API
+
+Backend bật Helmet cho các security headers; các file trong `/uploads` còn có CSP hạn chế riêng. Các header này áp dụng cho response của Node API; Frontend chạy trên Python/Live Server hoặc static host riêng cần cấu hình header tương ứng tại máy chủ đó. API kiểm tra `Origin` (hoặc `Referer` nếu thiếu `Origin`) trên request thay đổi dữ liệu; origin phải là cùng origin, localhost/127.0.0.1 trong môi trường local hoặc nằm trong `CORS_ORIGINS`. Request không gửi cả hai header vẫn được phép để hỗ trợ client server-to-server như VNPay IPN; xác thực ứng dụng dùng Bearer token, không dùng cookie phiên.
+
+Rate limit được áp dụng theo IP: tối đa 300 request API mỗi 15 phút, 10 lần đăng nhập mỗi 15 phút và 5 lần đăng ký mỗi giờ. VNPay IPN được loại khỏi giới hạn API chung để tránh chặn callback. Bộ đếm mặc định lưu trong bộ nhớ của một tiến trình Node; nếu chạy nhiều instance, cần cấu hình kho rate-limit dùng chung. Sau reverse proxy, limiter mặc định có thể tính chung theo IP proxy; chỉ bật trust proxy với số hop/proxy thực sự tin cậy để Express nhận diện IP client an toàn. Đồng thời cấu hình `CORS_ORIGINS` bằng origin frontend thực tế.
 
 ## 4. Cấu hình Frontend gọi Backend (làm một lần)
 

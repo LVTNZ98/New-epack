@@ -344,6 +344,25 @@ CREATE TABLE payments (
     FOREIGN KEY (order_id) REFERENCES orders (id) ON DELETE CASCADE
 );
 
+-- Admin classification and explicit confirmation before order fulfillment actions.
+CREATE TABLE admin_order_reviews (
+    order_id     INTEGER PRIMARY KEY,
+    product_type TEXT    NOT NULL
+                 CHECK (product_type IN ('product_purchase', 'custom_design', 'other')),
+    confirmed_by INTEGER NOT NULL,
+    confirmed_at TEXT    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (order_id)    REFERENCES orders (id) ON DELETE CASCADE,
+    FOREIGN KEY (confirmed_by) REFERENCES users (id)  ON DELETE RESTRICT
+);
+
+CREATE TABLE chat_ai_usage (
+    user_id     INTEGER NOT NULL,
+    usage_date  TEXT    NOT NULL,
+    used_count  INTEGER NOT NULL DEFAULT 0 CHECK (used_count >= 0),
+    PRIMARY KEY (user_id, usage_date),
+    FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
+);
+
 -- ---------------------------------------------------------------------
 -- 15. voucher_usages - Lượt dùng voucher của từng user (1 đơn = 1 voucher)
 -- ---------------------------------------------------------------------

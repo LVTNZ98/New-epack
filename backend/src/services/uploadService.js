@@ -124,6 +124,16 @@ async function saveDesignAsset({ file, assetType, uploadDirectory, publicBaseUrl
   };
 }
 
+async function deleteDesignAsset({ fileUrl, uploadDirectory }) {
+  const pathname = new URL(fileUrl, 'http://local.invalid').pathname;
+  const fileName = path.posix.basename(pathname);
+  if (!pathname.startsWith('/uploads/')
+    || !/^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}\.(?:png|jpe?g|svg|webp)$/i.test(fileName)) {
+    throw new Error('Uploaded design asset URL is not managed by this service.');
+  }
+  await fs.rm(path.join(uploadDirectory, fileName), { force: true });
+}
+
 async function saveProductImage({ file, uploadDirectory }) {
   if (!file) {
     const error = new Error('Thiếu file ảnh sản phẩm.');
@@ -187,6 +197,7 @@ module.exports = {
   MAX_FILE_SIZE,
   MAX_PRODUCT_IMAGE_SIZE,
   saveDesignAsset,
+  deleteDesignAsset,
   saveProductImage,
   deleteProductImageFiles,
   isManagedProductImageUrl

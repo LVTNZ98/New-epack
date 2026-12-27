@@ -1,13 +1,12 @@
 // ============================================================================
 // [FEATURE: CHỨC NĂNG TRỢ LÝ AI HYBRID CHATBOT]
-// [TECH-SPEC: FAQ script trước, Node /api/chat hoặc Gemini demo tiếp theo, fallback có kiểm soát khi key/API lỗi.]
+// [TECH-SPEC: FAQ script trước, Node /api/chat cho AI thật, fallback khi thiếu đăng nhập/key/quota hoặc provider lỗi.]
 // [FILES-SYNC: frontend/js/app.js, frontend/js/apiService.js, frontend/js/config.example.js, backend/src/routes/chat.js (đích)]
 // ============================================================================
 (function () {
   const DEFAULT_CONFIG = {
     BACKEND_TYPE: 'mock',
     API_BASE_URL: 'http://localhost:5000/api',
-    DEMO_AI_API_KEY: 'YOUR_GEMINI_OR_OPENAI_KEY_HERE',
     FEATURE_FLAGS: {
       USE_REAL_AUTH_API: false,
       USE_REAL_PRICING_API: false,
@@ -30,6 +29,17 @@
       .normalize('NFD')
       .replace(/[\u0300-\u036f]/g, '')
       .replace(/đ/g, 'd');
+  }
+
+  function asksForOrderStatus(message) {
+    return /\bdon hang\b|\bma don\b|\bEP-\d{8}-[A-Z0-9]+\b/i.test(normalize(message));
+  }
+
+  function asksForCatalog(message) {
+    const text = normalize(message);
+    if (/\b(cach nhan bao gia|quy trinh|gui yeu cau bao gia)\b/i.test(text)) return false;
+    return /\b(bao bi|hop giay|tui giay|tube|nhan in|san pham|chat lieu|quy cach|moq|sku|gia|bao gia|mau nao|loai nao)\b/i
+      .test(text);
   }
 
   function faqAnswer(message) {
@@ -63,8 +73,18 @@
 
   function fallback(reason) {
     if (reason) console.warn('E-PACK chat: chuyển sang trả lời dự phòng.', reason);
+    const reasonText = String(reason?.message || '');
+    const reply = reason?.name === 'AbortError'
+      ? 'Yêu cầu tư vấn đã quá thời gian chờ. Lượt gọi có thể đã được tính; vui lòng kiểm tra hạn mức hoặc liên hệ contact@epack.vn.'
+      : /401|đăng nhập|phiên đăng nhập/i.test(reasonText)
+        ? 'Phiên đăng nhập không còn hợp lệ. Vui lòng đăng nhập lại rồi thử tra cứu đơn hàng.'
+        : /403|không có quyền/i.test(reasonText)
+          ? 'Tài khoản hiện tại không có quyền dùng chức năng này. Vui lòng đăng nhập bằng tài khoản khách hàng hoặc xưởng.'
+          : reason
+            ? 'Trợ lý AI đang gặp sự cố khi kết nối. Vui lòng thử lại sau hoặc liên hệ contact@epack.vn.'
+            : 'Mình có thể tư vấn bao bì và cấu hình trên E-PACK. Hiện chưa kết nối được trợ lý AI; hãy xem mẫu hoặc bắt đầu thiết kế, sau đó bấm “Yêu cầu báo giá” để xưởng đối tác tư vấn chính xác.';
     return {
-      reply: 'Mình có thể tư vấn bao bì và cấu hình trên E-PACK. Hiện chưa kết nối được trợ lý AI; hãy xem mẫu hoặc bắt đầu thiết kế, sau đó bấm “Yêu cầu báo giá” để xưởng đối tác tư vấn chính xác.',
+      reply,
       actions: QUICK_ACTIONS,
       source: 'fallback'
     };
@@ -102,6 +122,9 @@
     if (!Array.isArray(actions)) return QUICK_ACTIONS;
     const safe = actions.flatMap(action => {
       if (!action || typeof action.label !== 'string' || typeof action.href !== 'string') return [];
+      if (action.href === 'mailto:contact@epack.vn') {
+        return [{ label: action.label, href: action.href }];
+      }
       try {
         const url = new URL(action.href, document.baseURI);
         if (url.origin !== location.origin) return [];
@@ -123,7 +146,7 @@
 
   async function withTimeout(operation) {
     const controller = new AbortController();
-    const timeoutId = window.setTimeout(() => controller.abort(), 6000);
+    const timeoutId = window.setTimeout(() => controller.abort(), 50000);
     try {
       return await operation(controller.signal);
     } finally {
@@ -131,74 +154,71 @@
     }
   }
 
-  async function requestBackend(message, history, config, signal) {
+  async function requestBackend(message, history, config, signal, includeOrderStatus) {
     if (!window.EPackApiService?.sendChatMessage) throw new Error('API service chưa sẵn sàng.');
     const requestHistory = recentHistory(history).map(item => ({
       role: item.role,
       content: item.text
     }));
-    const result = await window.EPackApiService.sendChatMessage(message, requestHistory, config.API_BASE_URL, signal);
-    return { reply: validateReply(result.reply), actions: safeActions(result.actions), source: 'backend' };
+    const result = await window.EPackApiService.sendChatMessage(
+      message, requestHistory, config.API_BASE_URL, signal, includeOrderStatus
+    );
+    if (result.consentRequired) {
+      return {
+        reply: 'Cần có sự đồng ý của bạn trước khi trợ lý kiểm tra trạng thái đơn hàng.',
+        actions: [],
+        source: 'backend'
+      };
+    }
+    return {
+      reply: validateReply(result.reply),
+      actions: safeActions(result.actions),
+      quota: result.quota,
+      model: result.model,
+      source: 'backend'
+    };
   }
 
-  async function requestGemini(message, history, apiKey, signal) {
-    const recent = recentHistory(history).slice(-4).map(item => ({
-      role: item.role === 'assistant' ? 'model' : 'user',
-      parts: [{ text: item.text }]
-    }));
-    recent.push({ role: 'user', parts: [{ text: message }] });
-    const systemInstruction = [
-      'Bạn là trợ lý tư vấn của E-PACK, chỉ hỗ trợ bao bì giấy và các dịch vụ có trên nền tảng E-PACK.',
-      'Chỉ tư vấn về hộp giấy, túi giấy, ống tube, nhãn in, vật liệu, quy cách, báo giá, đơn hàng và voucher E-PACK.',
-      'Không nhắc đến Pacdora, Canva, website, dịch vụ hoặc nền tảng bên ngoài; không cung cấp liên kết.',
-      'Nếu được hỏi ngoài phạm vi bao bì E-PACK, hãy lịch sự từ chối ngắn gọn và hướng người dùng xem mẫu hoặc gửi yêu cầu báo giá.',
-      'Không bịa giá cuối cùng; giá cần được xưởng đối tác xác nhận. Trả lời ngắn gọn bằng tiếng Việt.'
-    ].join(' ');
-    const endpoint = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent';
-    const response = await fetch(`${endpoint}?key=${encodeURIComponent(apiKey)}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        systemInstruction: { parts: [{ text: systemInstruction }] },
-        contents: recent,
-        generationConfig: { temperature: 0.2, maxOutputTokens: 300 }
-      }),
-      signal
-    });
-    if (!response.ok) throw new Error(`Gemini API trả về HTTP ${response.status}.`);
-    const result = await response.json();
-    const reply = result.candidates?.[0]?.content?.parts
-      ?.map(part => typeof part.text === 'string' ? part.text : '')
-      .join(' ')
-      .trim();
-    return { reply: validateReply(reply), actions: QUICK_ACTIONS, source: 'gemini' };
-  }
-
-  async function sendMessage(message, history = []) {
+  async function sendMessage(message, history = [], options = {}) {
     const question = String(message || '').trim();
     if (!question) return fallback(new Error('Tin nhắn đang trống.'));
+    const orderStatusQuestion = asksForOrderStatus(question);
+    const catalogQuestion = asksForCatalog(question);
     const scriptedAnswer = faqAnswer(question);
-    if (scriptedAnswer) {
+    const config = await getConfig();
+    const usesRealChatApi = config.BACKEND_TYPE === 'node'
+      && config.FEATURE_FLAGS?.USE_REAL_CHAT_API === true;
+    const hasSession = Boolean(window.EPackMockDb?.getAccessToken?.());
+    if (scriptedAnswer && (!catalogQuestion || !usesRealChatApi || !hasSession) && !orderStatusQuestion) {
       await delay(450);
       return { reply: scriptedAnswer, actions: QUICK_ACTIONS, source: 'faq' };
     }
-
-    const config = await getConfig();
+    if (orderStatusQuestion && !options.includeOrderStatus) {
+      return {
+        reply: 'Bạn chưa cho phép trợ lý kiểm tra trạng thái đơn hàng. Không có thông tin đơn hàng nào được gửi đi.',
+        actions: QUICK_ACTIONS,
+        source: 'consent'
+      };
+    }
+    if ((catalogQuestion || orderStatusQuestion) && !hasSession) {
+      return {
+        reply: 'Để dùng tư vấn AI theo catalog hoặc kiểm tra đơn hàng, vui lòng đăng nhập trước. Bạn vẫn có thể xem mẫu và gửi yêu cầu báo giá.',
+        actions: QUICK_ACTIONS,
+        source: 'login-required'
+      };
+    }
     try {
-      if (config.BACKEND_TYPE === 'node'
-        && config.FEATURE_FLAGS?.USE_REAL_CHAT_API === true) {
-        return await withTimeout(signal => requestBackend(question, history, config, signal));
+      if (usesRealChatApi) {
+        return await withTimeout(signal => requestBackend(
+          question, history, config, signal, options.includeOrderStatus === true
+        ));
       }
-      const demoKey = String(config.DEMO_AI_API_KEY || '').trim();
-      if (demoKey && demoKey !== 'YOUR_GEMINI_OR_OPENAI_KEY_HERE'
-        && demoKey !== 'YOUR_API_KEY_HERE') {
-        return await withTimeout(signal => requestGemini(question, history, demoKey, signal));
-      }
+      if (scriptedAnswer) return { reply: scriptedAnswer, actions: QUICK_ACTIONS, source: 'faq' };
       return fallback();
     } catch (error) {
       return fallback(error);
     }
   }
 
-  window.EPackChatService = { sendMessage };
+  window.EPackChatService = { sendMessage, asksForOrderStatus };
 })();

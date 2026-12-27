@@ -144,15 +144,28 @@
         : orderRole === 'buyer' && pendingPayment?.status === 'pending'
           ? '<p class="muted small">Hãy hủy giao dịch tại VNPay trước khi hủy đơn hàng.</p>'
           : '';
+      const hasCompleteArtwork = order.dbId
+        ? items.length > 0 && items.every(item => !item.requiresArtwork || Boolean(item.artworkFileUrl && item.artworkFileName))
+        : Boolean(order.artworkFileName);
+      const artworkUploadActions = orderRole === 'buyer' && order.dbId && order.status === 'FILE_REVIEW'
+        ? items.map(item => {
+          if (!item.requiresArtwork) return '';
+          if (item.artworkFileUrl) {
+            return item.artworkFileName ? '' : `<p class="dashboard-note">Dòng sản phẩm ${ui.escape(item.productName || item.productId)} đã có đường dẫn artwork nhưng thiếu tên file. Hãy liên hệ E-PACK để kiểm tra.</p>`;
+          }
+          return `<div class="order-artwork-upload"><p class="muted small">${ui.escape(item.productName || item.productId)} chưa có file artwork. Tải lên để xưởng có thể duyệt.</p><label class="field"><span>Chọn artwork (SVG, PNG, JPG, JPEG hoặc WebP · tối đa 10 MB)</span><input type="file" accept=".png,.jpg,.jpeg,.svg,.webp,image/png,image/jpeg,image/svg+xml,image/webp" data-order-artwork data-order-id="${ui.escape(order.id)}" data-order-item-id="${ui.escape(item.itemId)}" aria-label="Tải artwork cho ${ui.escape(item.productName || item.productId)}"></label><span class="muted small" data-artwork-upload-status="${ui.escape(item.itemId)}" aria-live="polite"></span></div>`;
+        }).join('')
+        : '';
       return `<article class="dashboard-card">
         <div class="dashboard-card-head"><div><span class="muted small">${ui.escape(order.id)} · ${ui.escape(String(order.createdAt || '').slice(0, 10))}</span><h3>${ui.escape(productName)}</h3></div><span class="status" data-status="${ui.escape(order.status)}">${ui.escape(api.statusLabels[order.status] || order.status)}</span></div>
         <div class="spec-chips"><span>${ui.escape(orderDimensions ? dimensions(orderDimensions) : 'Chưa cập nhật kích thước')}</span><span>${ui.escape(orderMaterial || 'Chưa cập nhật chất liệu')}</span><span>${orderQuantity.toLocaleString('vi-VN')} sản phẩm</span><strong>${money(orderTotal)}</strong></div>
+        ${artworkUploadActions}
         ${demoSplit ? `<div class="demo-commission-breakdown"><strong>Phân bổ mẫu (không phải payout thật)</strong><span>Giá hàng sau giảm, chưa tính vận chuyển: ${money(demoSplit.commissionableAmount)}</span><span>Phí sàn E-PACK (${Math.round(demoSplit.commissionRate * 100)}%): ${money(demoSplit.commissionAmount)}</span><strong>Xưởng dự kiến nhận (đã gồm vận chuyển): ${money(demoSplit.supplierAmount)}</strong></div>` : ''}
         <p class="muted small">${orderRole === 'supplier' ? `Khách hàng: ${ui.escape(order.buyerName)}` : `Xưởng: ${ui.escape(order.supplierName)}`}</p>
         ${currentIndex >= 0 ? `<ol class="order-stepper">${api.orderStatuses.map((status, index) => `<li class="${index < currentIndex ? 'is-complete' : ''} ${index === currentIndex ? 'is-current' : ''}"><span>${index + 1}</span><small>${ui.escape(api.statusLabels[status])}</small></li>`).join('')}</ol>` : ''}
         ${paymentActions}
         ${cancelAction}
-        ${orderRole === 'supplier' && order.status === 'FILE_REVIEW' ? (order.artworkFileName ? `<button type="button" class="btn btn-primary btn-small" data-approve-artwork="${ui.escape(order.id)}">Duyệt file đạt chuẩn → Sản xuất</button>` : '<p class="muted small">Đơn chưa đính kèm artwork, chưa thể duyệt file.</p>') : ''}
+        ${orderRole === 'supplier' && order.status === 'FILE_REVIEW' ? (hasCompleteArtwork ? `<button type="button" class="btn btn-primary btn-small" data-approve-artwork="${ui.escape(order.id)}">Duyệt file đạt chuẩn → Sản xuất</button>` : '<p class="muted small">Cần đính kèm file artwork cho từng dòng sản phẩm thiết kế trước khi duyệt.</p>') : ''}
         ${orderRole === 'supplier' && currentIndex >= 1 && currentIndex < api.orderStatuses.length - 1 ? `<button type="button" class="btn btn-outline btn-small" data-update-order="${ui.escape(order.id)}" data-next-status="${ui.escape(api.orderStatuses[currentIndex + 1])}">Cập nhật tiến độ → ${ui.escape(api.statusLabels[api.orderStatuses[currentIndex + 1]])}</button>` : ''}
       </article>`;
     }).join('') || '<div class="empty-state">Chưa có đơn hàng nào.</div>';
@@ -307,6 +320,24 @@
         ui.toast(`Đơn hàng ${order.id} đã được hủy.`);
       } catch (error) {
         cancelButton.disabled = false;
+        ui.toast(error.message, true);
+      }
+    });
+    $('buyerOrderList').addEventListener('change', async event => {
+      const input = event.target.closest('[data-order-artwork]');
+      const file = input?.files?.[0];
+      if (!input || !file) return;
+      input.value = '';
+      input.disabled = true;
+      const status = input.closest('.order-artwork-upload')?.querySelector('[data-artwork-upload-status]');
+      if (status) status.textContent = `Đang tải ${file.name}...`;
+      try {
+        await api.uploadOrderArtwork(input.dataset.orderId, input.dataset.orderItemId, file);
+        await renderOrders('buyerOrderList', 'buyer');
+        ui.toast('Artwork đã được đính kèm. Xưởng có thể tiếp tục kiểm tra file.');
+      } catch (error) {
+        input.disabled = false;
+        if (status) status.textContent = '';
         ui.toast(error.message, true);
       }
     });

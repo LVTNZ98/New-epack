@@ -44,3 +44,115 @@ test('buyer RFQs match numeric session IDs to string backend IDs', async () => {
   const rfqs = await window.EPackApiService.getRfqsByBuyer();
   assert.deepEqual(Array.from(rfqs, rfq => rfq.id), ['RFQ-OWNED']);
 });
+
+test('admin production orders preserve the static demo dashboard when the Node API is disabled', async () => {
+  const window = {
+    EPackBusinessRules: {
+      auth: { requireRole: (user, roles) => assert.ok(roles.includes(user.role)) },
+      rfqOrder: { STATUS_LABELS: {} }
+    },
+    EPackMockDb: { getSession: () => ({ id: 1, role: 'Admin' }) },
+    addEventListener: () => {},
+    dispatchEvent: () => {},
+    localStorage: { getItem: () => null, setItem: () => {} }
+  };
+  const context = {
+    window,
+    document: { baseURI: 'http://localhost/' },
+    fetch: async () => ({ status: 404, ok: false }),
+    URL,
+    CustomEvent: class {
+      constructor(type, options = {}) {
+        this.type = type;
+        this.detail = options.detail;
+      }
+    },
+    console,
+    setTimeout,
+    clearTimeout,
+    AbortController,
+    FormData
+  };
+
+  vm.runInNewContext(apiServiceSource, context);
+
+  assert.equal(await window.EPackApiService.getAdminProductionOrders(), null);
+  assert.ok(window.EPackApiService.getAdminDashboardData().productionOrders.length > 0);
+});
+
+test('chat API sends the account token and explicit order-data consent', async () => {
+  let requestOptions;
+  const window = {
+    EPackBusinessRules: { rfqOrder: { STATUS_LABELS: {} } },
+    EPackMockDb: {
+      getAccessToken: () => 'session-token',
+      clearSession: () => assert.fail('A successful chat request must not clear the session')
+    },
+    addEventListener: () => {},
+    dispatchEvent: () => {}
+  };
+  const context = {
+    window,
+    document: { baseURI: 'http://localhost/' },
+    fetch: async (url, options) => {
+      if (options.method === 'HEAD') return { ok: false, status: 404 };
+      requestOptions = { url, ...options };
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({ reply: 'Đơn hàng đang được sản xuất.', quota: { limit: 4, used: 1, remaining: 3 } })
+      };
+    },
+    URL,
+    URLSearchParams,
+    console,
+    setTimeout,
+    clearTimeout,
+    AbortController,
+    FormData
+  };
+
+  vm.runInNewContext(apiServiceSource, context);
+  const response = await window.EPackApiService.sendChatMessage(
+    'Đơn hàng của tôi ở đâu?', [], 'http://127.0.0.1:5000/api', undefined, true
+  );
+
+  assert.equal(requestOptions.url, 'http://127.0.0.1:5000/api/chat');
+  assert.equal(requestOptions.headers.Authorization, 'Bearer session-token');
+  assert.deepEqual(JSON.parse(requestOptions.body), {
+    message: 'Đơn hàng của tôi ở đâu?',
+    history: [],
+    includeOrderStatus: true
+  });
+  assert.equal(response.quota.remaining, 3);
+});
+
+test('chat API does not send unauthenticated prompts', async () => {
+  const window = {
+    EPackBusinessRules: { rfqOrder: { STATUS_LABELS: {} } },
+    EPackMockDb: { getAccessToken: () => '' },
+    addEventListener: () => {},
+    dispatchEvent: () => {}
+  };
+  const context = {
+    window,
+    document: { baseURI: 'http://localhost/' },
+    fetch: async (url, options) => {
+      if (options.method === 'HEAD') return { ok: false, status: 404 };
+      assert.fail('Unauthenticated chat must not call the API');
+    },
+    URL,
+    URLSearchParams,
+    console,
+    setTimeout,
+    clearTimeout,
+    AbortController,
+    FormData
+  };
+  vm.runInNewContext(apiServiceSource, context);
+
+  await assert.rejects(
+    window.EPackApiService.sendChatMessage('Tư vấn sản phẩm', [], 'http://127.0.0.1:5000/api'),
+    /Vui lòng đăng nhập/
+  );
+});

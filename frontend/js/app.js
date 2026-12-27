@@ -107,6 +107,16 @@
         <div class="chat-messages" id="chatMessages" aria-live="polite" aria-relevant="additions text">
           <article class="chat-message-row assistant"><span class="chat-avatar" aria-hidden="true">E</span><div class="chat-message-content"><div class="chat-message">Xin chào! Mình có thể tư vấn chất liệu, thiết kế và báo giá bao bì E-PACK.</div></div></article>
         </div>
+        <dialog class="chat-consent-dialog" id="chatOrderConsent" aria-labelledby="chatConsentTitle" aria-describedby="chatConsentDescription">
+          <form method="dialog">
+            <h2 id="chatConsentTitle">Cho phép tra cứu đơn hàng?</h2>
+            <p id="chatConsentDescription">Trợ lý sẽ gửi mã đơn, sản phẩm, trạng thái thanh toán và tiến độ của các đơn thuộc tài khoản của bạn tới dịch vụ AI để trả lời. Không gửi thông tin liên hệ, địa chỉ, dữ liệu thanh toán chi tiết hoặc artwork.</p>
+            <div class="chat-consent-actions">
+              <button type="submit" value="deny">Không</button>
+              <button type="submit" value="allow">Đồng ý</button>
+            </div>
+          </form>
+        </dialog>
         <div class="chat-prompts" aria-label="Gợi ý câu hỏi nhanh"><button type="button">Mã giảm giá</button><button type="button">Tư vấn chất liệu</button><button type="button">Cách nhận báo giá</button></div>
         <form class="chat-form" id="chatForm"><label class="sr-only" for="chatInput">Nhập câu hỏi</label><input id="chatInput" autocomplete="off" placeholder="Nhập câu hỏi..." aria-label="Tin nhắn"><button type="submit" aria-label="Gửi tin nhắn">➤</button></form>
       </section>`;
@@ -141,7 +151,7 @@
         : [['Yêu cầu báo giá','buyer-dashboard.html#buyer-rfqs'],['Đơn hàng của tôi','buyer-dashboard.html#buyer-orders'],['Mẫu thiết kế đã lưu','buyer-dashboard.html#buyer-designs'],['Giỏ hàng bao bì','checkout.html']];
     const dashboardLink = document.getElementById('roleDashboardLink');
     if (dashboardLink) {
-      dashboardLink.hidden = user.role === 'Admin';
+      dashboardLink.hidden = user.role !== 'Supplier';
       dashboardLink.href = dashboard;
       dashboardLink.textContent = user.role === 'Supplier' ? 'Dashboard xưởng' : 'Dashboard khách hàng';
     }
@@ -179,6 +189,9 @@
       </div>`;
     document.body.append(dialog);
     document.getElementById('closeLogin').addEventListener('click',()=>dialog.close());
+    function roleLabel(role) {
+      return role === 'Admin' ? 'Quản trị viên' : role === 'Supplier' ? 'Nhà cung ứng' : 'Khách hàng cá nhân';
+    }
     document.getElementById('loginForm').addEventListener('submit',async event=>{
       event.preventDefault();
       const error = document.getElementById('loginError');
@@ -193,7 +206,11 @@
         dialog.close();
         toast(`Đăng nhập thành công với vai trò ${roleLabel(user.role)}.`);
         const returnTo = mockDb.consumeReturnTo();
-        if (returnTo) window.location.href = returnTo;
+        const targetPage = returnTo || location.pathname;
+        const requiredRole = getRequiredRoleForPage(targetPage);
+        if (requiredRole && requiredRole !== user.role) {
+          window.location.replace(getDashboardPathForRole(user.role));
+        } else if (returnTo) window.location.href = returnTo;
       } catch (loginError) {
         error.textContent = loginError.message;
         error.hidden = false;
@@ -206,15 +223,28 @@
         dialog.showModal();
       }
 
-      function roleLabel(role) {
-        return role === 'Admin' ? 'Quản trị viên' : role === 'Supplier' ? 'Nhà cung ứng' : 'Khách hàng cá nhân';
-      }
       if (event.target.closest('#logoutButton')) {
+        mockDb.consumeReturnTo();
         mockDb.clearSession();
-        renderAccountControl();
-        toast('Bạn đã đăng xuất.');
+        window.location.replace('index.html');
       }
     });
+  }
+
+  function getRequiredRoleForPage(path) {
+    const page = String(path || '').split(/[?#]/, 1)[0].split('/').pop();
+    return page === 'admin-dashboard.html' || page === 'admin.html'
+      ? 'Admin'
+      : page === 'supplier-dashboard.html' ? 'Supplier'
+        : page === 'buyer-dashboard.html' ? 'Customer' : '';
+  }
+
+  function getDashboardPathForRole(role) {
+    return ({
+      Admin: 'admin-dashboard.html',
+      Supplier: 'supplier-dashboard.html',
+      Customer: 'buyer-dashboard.html'
+    })[role] || 'index.html';
   }
 
   function redirectToRegistration() {
@@ -224,11 +254,7 @@
   }
 
   function enforcePageAccess() {
-    const path = location.pathname.split('/').pop();
-    const requiredRole = path === 'admin-dashboard.html' || path === 'admin.html'
-      ? 'Admin'
-      : path === 'supplier-dashboard.html' ? 'Supplier'
-        : path === 'buyer-dashboard.html' ? 'Customer' : '';
+    const requiredRole = getRequiredRoleForPage(location.pathname);
     if (!requiredRole) return;
     const user = mockDb.getSession();
     if (user?.role === requiredRole) return;
@@ -375,6 +401,7 @@
     const form = document.getElementById('chatForm');
     const input = document.getElementById('chatInput');
     const submit = form.querySelector('button[type="submit"]');
+    const consentDialog = document.getElementById('chatOrderConsent');
     const history = [];
     let servicePromise;
     let sending = false;
@@ -410,7 +437,7 @@
       launcher.setAttribute('aria-expanded',String(shouldOpen));
       if (shouldOpen) input.focus();
     };
-    const addMessage = (text,sender,messageActions=[]) => {
+    const addMessage = (text,sender,messageActions=[],quota) => {
       const row = document.createElement('article');
       row.className = `chat-message-row ${sender}`;
       if (sender === 'assistant') {
@@ -426,6 +453,12 @@
       bubble.className = `chat-message${sender==='user'?' user':''}`;
       bubble.textContent = text;
       content.append(bubble);
+      if (sender === 'assistant' && quota && Number.isFinite(quota.remaining)) {
+        const quotaStatus = document.createElement('small');
+        quotaStatus.className = 'chat-quota-status';
+        quotaStatus.textContent = `Còn ${quota.remaining}/${quota.limit} lượt AI hôm nay (giờ Việt Nam).`;
+        content.append(quotaStatus);
+      }
       if (sender === 'assistant' && messageActions.length) {
         const actionList = document.createElement('div');
         actionList.className = 'chat-actions';
@@ -443,6 +476,11 @@
       messages.scrollTop = messages.scrollHeight;
       return row;
     };
+    const requestOrderStatusConsent = () => new Promise(resolve => {
+      const onClose = () => resolve(consentDialog.returnValue === 'allow');
+      consentDialog.addEventListener('close',onClose,{once:true});
+      consentDialog.showModal();
+    });
     const addTyping = () => {
       const row = document.createElement('article');
       row.className = 'chat-message-row assistant chat-typing';
@@ -462,12 +500,25 @@
       submit.disabled = true;
       addMessage(question,'user');
       history.push({role:'user',text:question});
-      const typing = addTyping();
+      let typing = addTyping();
       try {
         const service = await getChatService();
-        const response = await service.sendMessage(question,history.slice(0,-1));
+        let includeOrderStatus = false;
+        if (service.asksForOrderStatus(question)) {
+          typing.remove();
+          includeOrderStatus = await requestOrderStatusConsent();
+          if (!includeOrderStatus) {
+            history.pop();
+            addMessage('Không sao. Mình sẽ không tra cứu hoặc gửi thông tin đơn hàng đi.', 'assistant');
+            return;
+          }
+          typing = addTyping();
+        }
+        const response = await service.sendMessage(
+          question,history.slice(0,-1),{includeOrderStatus}
+        );
         typing.remove();
-        addMessage(response.reply,'assistant',response.actions || []);
+        addMessage(response.reply,'assistant',response.actions || [],response.quota);
         history.push({role:'assistant',text:response.reply});
         history.splice(0,Math.max(0,history.length-4));
       } catch (error) {

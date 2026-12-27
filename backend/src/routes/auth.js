@@ -1,9 +1,9 @@
 const express = require('express');
 
-function createAuthRouter({ authService }) {
+function createAuthRouter({ authService, loginRateLimiter, registerRateLimiter }) {
   const router = express.Router();
 
-  router.post('/login', async (request, response, next) => {
+  router.post('/login', loginRateLimiter, async (request, response, next) => {
     try {
       const identifier = request.body?.identifier ?? request.body?.username ?? request.body?.email;
       response.json(await authService.login(identifier, request.body?.password));
@@ -12,7 +12,7 @@ function createAuthRouter({ authService }) {
     }
   });
 
-  router.post('/register', async (request, response, next) => {
+  router.post('/register', registerRateLimiter, async (request, response, next) => {
     try {
       response.status(201).json(await authService.register(request.body));
     } catch (error) {

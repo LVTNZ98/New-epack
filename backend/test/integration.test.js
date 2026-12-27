@@ -13,7 +13,13 @@ const { createApp } = require('../src/app');
 const { createDatabase, resolveDatabasePath } = require('../src/db');
 const { calculatePrice } = require('../src/services/pricingService');
 const { signCallback, vnpayCanonical } = require('../src/services/paymentService');
-const { SAFE_FALLBACK, MISSING_KEY_REPLY } = require('../src/services/chatService');
+const {
+  SAFE_FALLBACK,
+  MISSING_KEY_REPLY,
+  QUOTA_EXHAUSTED_REPLY,
+  createQuotaService,
+  vietnamDate
+} = require('../src/services/chatService');
 const {
   getPublicPaymentInfo,
   listPublicSupplierProducts
@@ -54,6 +60,53 @@ test('healthcheck confirms SQLite connection and foreign keys', async () => {
   assert.equal(db.pragma('foreign_keys', { simple: true }), 1);
   const response = await request(app).get('/api/health').expect(200);
   assert.deepEqual(response.body, { status: 'ok', database: 'ok' });
+  assert.ok(response.headers['content-security-policy']);
+  assert.equal(response.headers['x-content-type-options'], 'nosniff');
+  assert.equal(response.headers['x-frame-options'], 'SAMEORIGIN');
+  assert.equal(response.headers['x-powered-by'], undefined);
+  assert.ok(response.headers.ratelimit);
+});
+
+test('unsafe API requests reject untrusted browser origins but allow trusted and server requests', async () => {
+  await request(app)
+    .post('/api/auth/login')
+    .set('Origin', 'https://attacker.example')
+    .send({})
+    .expect(403);
+  await request(app)
+    .post('/api/auth/login')
+    .set('Origin', 'http://localhost:5500')
+    .send({})
+    .expect(401);
+  await request(app)
+    .post('/api/auth/login')
+    .send({})
+    .expect(401);
+});
+
+test('API and authentication endpoints enforce rate limits', async () => {
+  for (let attempt = 0; attempt < 10; attempt += 1) {
+    await request(app).post('/api/auth/login').send({}).expect(401);
+  }
+  await request(app)
+    .post('/api/auth/login')
+    .send({})
+    .expect(429);
+
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    await request(app).post('/api/auth/register').send({}).expect(400);
+  }
+  await request(app)
+    .post('/api/auth/register')
+    .send({})
+    .expect(429);
+
+  for (let attempt = 0; attempt < 283; attempt += 1) {
+    await request(app).get('/api/health').expect(200);
+  }
+  await request(app).get('/api/health').expect(429);
+  const ipnResponse = await request(app).get('/api/payments/ipn').expect(200);
+  assert.ok(Object.hasOwn(ipnResponse.body, 'RspCode'));
 });
 
 test('default database path resolves to the repository SQLite file', () => {
@@ -195,6 +248,31 @@ test('seeded sample accounts authenticate with bcrypt and mapped roles', async (
   const rows = db.prepare('SELECT password_hash FROM users').all();
   assert.ok(rows.every(row => /^\$2[aby]\$12\$/.test(row.password_hash)));
   assert.ok(await bcrypt.compare('1', rows[0].password_hash));
+});
+
+test('ASP.NET Identity PBKDF2 hashes authenticate and migrate to bcrypt after login', async () => {
+  const account = db.prepare('SELECT id FROM users WHERE email = ?').get('linh@example.vn');
+  const password = 'legacy-password-123';
+  const salt = Buffer.from('epack-pbkdf2-test-salt');
+  const iterations = 10_000;
+  const subkey = crypto.pbkdf2Sync(password, salt, iterations, 32, 'sha256');
+  const header = Buffer.alloc(13);
+  header[0] = 1;
+  header.writeUInt32BE(1, 1);
+  header.writeUInt32BE(iterations, 5);
+  header.writeUInt32BE(salt.length, 9);
+  const legacyHash = Buffer.concat([header, salt, subkey]).toString('base64');
+  db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(legacyHash, account.id);
+
+  await login('linh@example.vn', password);
+
+  const migratedHash = db.prepare('SELECT password_hash FROM users WHERE id = ?').get(account.id).password_hash;
+  assert.match(migratedHash, /^\$2[aby]\$12\$/);
+  assert.ok(await bcrypt.compare(password, migratedHash));
+  await request(app)
+    .post('/api/auth/login')
+    .send({ username: 'linh@example.vn', password: 'wrong-password' })
+    .expect(401);
 });
 
 test('registering a supplier creates a linked workshop atomically', async () => {
@@ -741,7 +819,8 @@ test('RFQ quote, VNPay demo deposit, voucher callback, preflight and order lifec
       config: {
         dimensions: JSON.parse(variant.dimensions_json),
         logoPlacement: 'TOP_LID',
-        hideEpackMark: true
+        hideEpackMark: true,
+        artworkFileName: 'artwork-demo.png'
       },
       artworkFileUrl: 'http://127.0.0.1:5000/uploads/artwork-demo.png'
     })
@@ -871,6 +950,8 @@ test('RFQ quote, VNPay demo deposit, voucher callback, preflight and order lifec
   assert.equal(duplicateIpn.body.idempotent, true);
   assert.equal(duplicateIpn.body.order.paymentStatus, 'deposited');
   assert.equal(duplicateIpn.body.order.status, 'FILE_REVIEW');
+  assert.ok(duplicateIpn.body.order.paidAt);
+  assert.equal(duplicateIpn.body.order.payments[0].status, 'success');
   await request(app)
     .patch(`/api/orders/${encodeURIComponent(order.id)}/cancel`)
     .set('Authorization', `Bearer ${customerToken}`)
@@ -945,6 +1026,175 @@ test('catalog order uses server pricing and validates saved-design ownership', a
       }]
     })
     .expect(403);
+});
+
+test('paid customer can attach one validated artwork file to an order line they own', async () => {
+  const customer = await login('linh@example.vn', '123456');
+  const otherCustomer = await login('brand.demo@epack.vn', 'Epack@2026');
+  const variant = db.prepare(`
+    SELECT id, min_order_qty, dimensions_json, material FROM product_variants
+    WHERE is_active = 1 ORDER BY id LIMIT 1
+  `).get();
+  const designIds = [];
+  for (let index = 0; index < 2; index += 1) {
+    const design = await request(app)
+      .post('/api/rfqs/designs')
+      .set('Authorization', `Bearer ${customer.token}`)
+      .send({
+        variantId: variant.id,
+        name: `Thiết kế tùy chỉnh ${index + 1}`,
+        config: {
+          dimensions: JSON.parse(variant.dimensions_json),
+          material: variant.material,
+          finish: 'Gia công tùy chỉnh riêng'
+        }
+      })
+      .expect(201);
+    designIds.push(design.body.id);
+  }
+  const created = await request(app)
+    .post('/api/orders/from-catalog')
+    .set('Authorization', `Bearer ${customer.token}`)
+    .send({
+      items: designIds.map(savedDesignId => ({
+        variantId: variant.id,
+        quantity: Math.max(1000, variant.min_order_qty),
+        savedDesignId,
+        config: { dimensions: JSON.parse(variant.dimensions_json), material: variant.material }
+      }))
+    })
+    .expect(201);
+  const orderId = created.body.id;
+  assert.equal(created.body.inferredProductType, 'custom_design');
+  assert.equal(created.body.items.every(item => item.requiresArtwork), true);
+  const [firstItemId, secondItemId] = created.body.items.map(item => item.itemId);
+  const artwork = await fs.readFile(path.join(__dirname, 'artwork-sample.svg'));
+  const artworkRoute = itemId =>
+    `/api/orders/${encodeURIComponent(orderId)}/items/${encodeURIComponent(itemId)}/artwork`;
+
+  await request(app)
+    .post(artworkRoute(firstItemId))
+    .set('Authorization', `Bearer ${customer.token}`)
+    .attach('file', artwork, { filename: 'artwork-sample.svg', contentType: 'image/svg+xml' })
+    .expect(409);
+  await request(app)
+    .post(artworkRoute(firstItemId))
+    .set('Authorization', `Bearer ${otherCustomer.token}`)
+    .attach('file', artwork, { filename: 'artwork-sample.svg', contentType: 'image/svg+xml' })
+    .expect(403);
+
+  db.prepare("UPDATE orders SET status = 'confirmed', payment_status = 'paid' WHERE order_code = ?")
+    .run(orderId);
+  const firstUpload = await request(app)
+    .post(artworkRoute(firstItemId))
+    .set('Authorization', `Bearer ${customer.token}`)
+    .attach('file', artwork, { filename: 'artwork-sample.svg', contentType: 'image/svg+xml' })
+    .expect(201);
+  assert.equal(firstUpload.body.order.items[0].artworkFileName, 'artwork-sample.svg');
+  assert.equal(firstUpload.body.order.items[1].artworkFileUrl, '');
+  const admin = await login('admin', '1');
+  await request(app)
+    .patch(`/api/orders/${encodeURIComponent(orderId)}/admin-review`)
+    .set('Authorization', `Bearer ${admin.token}`)
+    .send({ productType: 'custom_design' })
+    .expect(200);
+  await request(app)
+    .patch(`/api/orders/${encodeURIComponent(orderId)}/preflight`)
+    .set('Authorization', `Bearer ${admin.token}`)
+    .send({ result: 'PASSED' })
+    .expect(409);
+  const uploaded = await request(app)
+    .post(artworkRoute(secondItemId))
+    .set('Authorization', `Bearer ${customer.token}`)
+    .attach('file', artwork, { filename: 'artwork-sample.svg', contentType: 'image/svg+xml' })
+    .expect(201);
+  assert.equal(uploaded.body.order.items[0].artworkFileName, 'artwork-sample.svg');
+  assert.equal(uploaded.body.order.items[1].artworkFileName, 'artwork-sample.svg');
+  assert.match(uploaded.body.order.items[0].artworkFileUrl, /\/uploads\/[\da-f-]+\.svg$/i);
+  assert.equal(uploaded.body.order.items[0].savedDesignId !== '', true);
+  assert.deepEqual(
+    await fs.readFile(path.join(uploadsDirectory, path.basename(new URL(uploaded.body.order.items[0].artworkFileUrl).pathname))),
+    artwork
+  );
+  await request(app)
+    .post(artworkRoute(firstItemId))
+    .set('Authorization', `Bearer ${customer.token}`)
+    .attach('file', artwork, { filename: 'artwork-sample.svg', contentType: 'image/svg+xml' })
+    .expect(409);
+  await request(app)
+    .patch(`/api/orders/${encodeURIComponent(orderId)}/preflight`)
+    .set('Authorization', `Bearer ${admin.token}`)
+    .send({ result: 'PASSED' })
+    .expect(200);
+});
+
+test('stock product needs no artwork but Admin must confirm its order classification before preflight', async () => {
+  const customer = await login('linh@example.vn', '123456');
+  const admin = await login('admin', '1');
+  const variant = db.prepare(`
+    SELECT id, min_order_qty, dimensions_json, material FROM product_variants
+    WHERE is_active = 1 ORDER BY id LIMIT 1
+  `).get();
+  const design = await request(app)
+    .post('/api/rfqs/designs')
+    .set('Authorization', `Bearer ${customer.token}`)
+    .send({
+      variantId: variant.id,
+      name: 'Sản phẩm mua sẵn',
+      config: {
+        dimensions: JSON.parse(variant.dimensions_json),
+        material: variant.material,
+        purchaseType: 'product_purchase'
+      }
+    })
+    .expect(201);
+  const created = await request(app)
+    .post('/api/orders/from-catalog')
+    .set('Authorization', `Bearer ${customer.token}`)
+    .send({
+      items: [{
+        variantId: variant.id,
+        quantity: Math.max(1000, variant.min_order_qty),
+        savedDesignId: design.body.id,
+        config: { dimensions: JSON.parse(variant.dimensions_json), material: variant.material }
+      }]
+    })
+    .expect(201);
+  const order = created.body;
+  assert.equal(order.inferredProductType, 'product_purchase');
+  assert.equal(order.items[0].requiresArtwork, false);
+  db.prepare("UPDATE orders SET status = 'confirmed', payment_status = 'paid' WHERE order_code = ?")
+    .run(order.id);
+  const artwork = await fs.readFile(path.join(__dirname, 'artwork-sample.svg'));
+  await request(app)
+    .post(`/api/orders/${encodeURIComponent(order.id)}/items/${encodeURIComponent(order.items[0].itemId)}/artwork`)
+    .set('Authorization', `Bearer ${customer.token}`)
+    .attach('file', artwork, { filename: 'artwork-sample.svg', contentType: 'image/svg+xml' })
+    .expect(409);
+
+  await request(app)
+    .patch(`/api/orders/${encodeURIComponent(order.id)}/preflight`)
+    .set('Authorization', `Bearer ${admin.token}`)
+    .send({ result: 'PASSED' })
+    .expect(409);
+  await request(app)
+    .patch(`/api/orders/${encodeURIComponent(order.id)}/admin-review`)
+    .set('Authorization', `Bearer ${customer.token}`)
+    .send({ productType: 'product_purchase' })
+    .expect(403);
+  const confirmed = await request(app)
+    .patch(`/api/orders/${encodeURIComponent(order.id)}/admin-review`)
+    .set('Authorization', `Bearer ${admin.token}`)
+    .send({ productType: 'product_purchase' })
+    .expect(200);
+  assert.equal(confirmed.body.productType, 'product_purchase');
+  assert.ok(confirmed.body.adminReviewConfirmedAt);
+  assert.equal(confirmed.body.items[0].requiresArtwork, false);
+  await request(app)
+    .patch(`/api/orders/${encodeURIComponent(order.id)}/preflight`)
+    .set('Authorization', `Bearer ${admin.token}`)
+    .send({ result: 'PASSED' })
+    .expect(200);
 });
 
 test('customer may cancel an unpaid order, but cannot cancel one with a pending payment', async () => {
@@ -1190,14 +1440,21 @@ test('configured VNPay checkout URL includes a valid expiry and signed safe orde
     .expect(200, { RspCode: '02', Message: 'Order already confirmed' });
 });
 test('chat returns a safe fallback when GEMINI_API_KEY is missing', async () => {
+  const { token } = await login('brand.demo@epack.vn', 'Epack@2026');
   const response = await request(app)
     .post('/api/chat')
+    .set('Authorization', `Bearer ${token}`)
     .send({ message: 'Tôi cần tư vấn hộp giấy', history: [] })
     .expect(200);
   assert.deepEqual(response.body, { reply: MISSING_KEY_REPLY, actions: [] });
 });
 
-test('chat calls the scoped provider with normalized history and returns no actions', async () => {
+test('chat requires authentication and sends relevant catalog facts to the provider', async () => {
+  await request(app)
+    .post('/api/chat')
+    .send({ message: 'Tư vấn hộp giấy' })
+    .expect(401);
+  const { token } = await login('brand.demo@epack.vn', 'Epack@2026');
   let providerInput;
   const configuredApp = createApp({
     db,
@@ -1211,6 +1468,7 @@ test('chat calls the scoped provider with normalized history and returns no acti
   });
   const response = await request(configuredApp)
     .post('/api/chat')
+    .set('Authorization', `Bearer ${token}`)
     .send({
       message: 'Tư vấn hộp giấy',
       history: [
@@ -1220,27 +1478,208 @@ test('chat calls the scoped provider with normalized history and returns no acti
     })
     .expect(200);
 
-  assert.deepEqual(response.body, {
-    reply: 'Có thể chọn hộp giấy Ivory theo kích thước sản phẩm.',
-    actions: []
-  });
+  assert.equal(response.body.reply, 'Có thể chọn hộp giấy Ivory theo kích thước sản phẩm.');
+  assert.equal(response.body.quota.used, 1);
+  assert.equal(response.body.quota.remaining, 3);
+  assert.equal(response.body.model, 'gemini-3.8-flash');
   assert.match(providerInput.systemInstruction, /E-PACK/);
   assert.deepEqual(providerInput.history.map(item => item.role), ['model']);
+  assert.ok(providerInput.context.catalog.products.length > 0);
+  assert.equal(Object.hasOwn(providerInput.context, 'orders'), false);
 });
 
 test('chat returns a safe fallback when Gemini quota/provider fails', async () => {
+  const { token } = await login('brand.demo@epack.vn', 'Epack@2026');
   const failingApp = createApp({
     db,
     uploadsDirectory,
     geminiApiKey: 'test-key',
     jwtSecret: TEST_JWT_SECRET,
-    generateReply: async () => { throw new Error('quota exceeded'); }
+    generateReply: async () => { throw Object.assign(new Error('quota exceeded'), { status: 503 }); }
   });
   const response = await request(failingApp)
     .post('/api/chat')
+    .set('Authorization', `Bearer ${token}`)
     .send({ message: 'Tôi cần tư vấn hộp giấy', history: [] })
     .expect(200);
-  assert.deepEqual(response.body, { reply: SAFE_FALLBACK, actions: [] });
+  assert.equal(response.body.reply, SAFE_FALLBACK);
+  assert.equal(response.body.actions[0].href, 'mailto:contact@epack.vn');
+  assert.equal(response.body.quota.used, 3);
+});
+
+test('chat requires explicit consent and limits order context to the authenticated owner', async () => {
+  const customer = await login('linh@example.vn', '123456');
+  const otherCustomer = await login('brand.demo@epack.vn', 'Epack@2026');
+  const variantId = db.prepare('SELECT id FROM product_variants ORDER BY id LIMIT 1').get().id;
+  const addOrder = (userId, orderCode) => {
+    const orderId = db.prepare(`
+      INSERT INTO orders (
+        order_code, user_id, subtotal, discount_amount, shipping_fee, total_amount,
+        deposit_amount, status, payment_status
+      ) VALUES (?, ?, 100, 0, 0, 100, 50, 'in_production', 'deposit_paid')
+    `).run(orderCode, userId).lastInsertRowid;
+    db.prepare(`
+      INSERT INTO order_items (order_id, variant_id, quantity, unit_price, line_total)
+      VALUES (?, ?, 2, 50, 100)
+    `).run(orderId, variantId);
+  };
+  addOrder(customer.user.id, 'EP-20260626-OWN12345');
+  addOrder(otherCustomer.user.id, 'EP-20260626-OTHER123');
+
+  let providerInput;
+  const configuredApp = createApp({
+    db,
+    uploadsDirectory,
+    geminiApiKey: 'test-key',
+    jwtSecret: TEST_JWT_SECRET,
+    generateReply: async input => {
+      providerInput = input;
+      return 'Đơn hàng của bạn đang được sản xuất.';
+    }
+  });
+  const denied = await request(configuredApp)
+    .post('/api/chat')
+    .set('Authorization', `Bearer ${customer.token}`)
+    .send({ message: 'Đơn hàng của tôi đang ở đâu?' })
+    .expect(200);
+  assert.equal(denied.body.consentRequired, true);
+  assert.equal(providerInput, undefined);
+
+  const allowed = await request(configuredApp)
+    .post('/api/chat')
+    .set('Authorization', `Bearer ${customer.token}`)
+    .send({
+      message: 'Đơn hàng của tôi đang ở đâu?',
+      includeOrderStatus: true,
+      orderId: 'EP-20260626-OTHER123'
+    })
+    .expect(200);
+  assert.equal(allowed.body.reply, 'Đơn hàng của bạn đang được sản xuất.');
+  assert.deepEqual(providerInput.context.orders.map(order => order.orderCode), [
+    'EP-20260626-OWN12345'
+  ]);
+  assert.deepEqual(Object.keys(providerInput.context.orders[0]).sort(), [
+    'createdAt', 'items', 'orderCode', 'paymentStatus', 'status', 'supplier', 'totalAmount'
+  ]);
+});
+
+test('supplier chatbot context includes only orders assigned to that supplier', async () => {
+  const supplier = await login('xuongin.saigon@epack.vn', 'Supplier@2026');
+  const customer = await login('linh@example.vn', '123456');
+  const secondSupplierId = db.prepare(`
+    INSERT INTO users (username, email, password_hash, full_name, role, status)
+    VALUES ('chat-other-supplier', 'chat-other-supplier@example.test', 'test-hash', 'Other Supplier', 'WORKSHOP', 'active')
+  `).run().lastInsertRowid;
+  const otherWorkshopId = db.prepare(`
+    INSERT INTO print_workshops (user_id, workshop_name, contact_email, hotline)
+    VALUES (?, 'Other Workshop', 'other@example.test', '000')
+  `).run(secondSupplierId).lastInsertRowid;
+  const variantId = db.prepare('SELECT id FROM product_variants ORDER BY id LIMIT 1').get().id;
+  const addOrder = (orderCode, workshopId) => {
+    const orderId = db.prepare(`
+      INSERT INTO orders (
+        order_code, user_id, workshop_id, subtotal, discount_amount, shipping_fee,
+        total_amount, deposit_amount, status, payment_status
+      ) VALUES (?, ?, ?, 100, 0, 0, 100, 50, 'in_production', 'deposit_paid')
+    `).run(orderCode, customer.user.id, workshopId).lastInsertRowid;
+    db.prepare(`
+      INSERT INTO order_items (order_id, variant_id, quantity, unit_price, line_total)
+      VALUES (?, ?, 2, 50, 100)
+    `).run(orderId, variantId);
+  };
+  addOrder('EP-20260626-SUPPLIER1', supplier.user.businessInfo.workshopId);
+  addOrder('EP-20260626-SUPPLIER2', otherWorkshopId);
+
+  let providerInput;
+  const configuredApp = createApp({
+    db,
+    uploadsDirectory,
+    geminiApiKey: 'test-key',
+    jwtSecret: TEST_JWT_SECRET,
+    generateReply: async input => {
+      providerInput = input;
+      return 'Đơn hàng được giao cho xưởng của bạn đang sản xuất.';
+    }
+  });
+  await request(configuredApp)
+    .post('/api/chat')
+    .set('Authorization', `Bearer ${supplier.token}`)
+    .send({ message: 'Trạng thái đơn hàng của tôi?', includeOrderStatus: true })
+    .expect(200);
+
+  assert.deepEqual(providerInput.context.orders.map(order => order.orderCode), [
+    'EP-20260626-SUPPLIER1'
+  ]);
+});
+
+test('chat falls back to the next configured model after a retryable provider error', async () => {
+  const { token } = await login('brand.demo@epack.vn', 'Epack@2026');
+  const attemptedModels = [];
+  const configuredApp = createApp({
+    db,
+    uploadsDirectory,
+    geminiApiKey: 'test-key',
+    jwtSecret: TEST_JWT_SECRET,
+    generateReply: async ({ model }) => {
+      attemptedModels.push(model);
+      if (model === 'gemini-3.8-flash') throw Object.assign(new Error('model unavailable'), { status: 404 });
+      return 'Bạn có thể gửi yêu cầu báo giá trên E-PACK.';
+    }
+  });
+  const response = await request(configuredApp)
+    .post('/api/chat')
+    .set('Authorization', `Bearer ${token}`)
+    .send({ message: 'Cách gửi yêu cầu?' })
+    .expect(200);
+
+  assert.deepEqual(attemptedModels, ['gemini-3.8-flash', 'gemini-3.6-flash']);
+  assert.equal(response.body.model, 'gemini-3.6-flash');
+  assert.equal(response.body.quota.used, 2);
+});
+
+test('chat AI quota allows four provider attempts per Vietnam calendar day', async () => {
+  const { token } = await login('brand.demo@epack.vn', 'Epack@2026');
+  let providerCalls = 0;
+  const configuredApp = createApp({
+    db,
+    uploadsDirectory,
+    geminiApiKey: 'test-key',
+    jwtSecret: TEST_JWT_SECRET,
+    generateReply: async () => {
+      providerCalls += 1;
+      return 'Bạn có thể gửi yêu cầu báo giá trên E-PACK.';
+    }
+  });
+
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    await request(configuredApp)
+      .post('/api/chat')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ message: 'Cách gửi yêu cầu?' })
+      .expect(200);
+  }
+  const exhausted = await request(configuredApp)
+    .post('/api/chat')
+    .set('Authorization', `Bearer ${token}`)
+    .send({ message: 'Cách gửi yêu cầu?' })
+    .expect(200);
+
+  assert.equal(providerCalls, 4);
+  assert.equal(exhausted.body.reply, QUOTA_EXHAUSTED_REPLY);
+  assert.equal(exhausted.body.quota.used, 4);
+  assert.equal(exhausted.body.quota.remaining, 0);
+});
+
+test('chat quota resets at midnight in the Vietnam timezone', () => {
+  assert.equal(vietnamDate(new Date('2026-06-25T16:59:00.000Z')), '2026-06-25');
+  assert.equal(vietnamDate(new Date('2026-06-25T17:01:00.000Z')), '2026-06-26');
+
+  let now = new Date('2026-06-25T16:59:00.000Z');
+  const quota = createQuotaService(db, { now: () => now });
+  const userId = db.prepare('SELECT id FROM users ORDER BY id LIMIT 1').get().id;
+  assert.equal(quota.reserve(userId).used, 1);
+  now = new Date('2026-06-25T17:01:00.000Z');
+  assert.equal(quota.getUsage(userId).used, 0);
 });
 
 test('upload rejects mismatched file contents and unsafe SVG', async () => {
