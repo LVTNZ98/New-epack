@@ -14,12 +14,12 @@
   <div id="siteHeader"></div>
   <!-- ============================================================================
   [FEATURE: CHỨC NĂNG QUẢN TRỊ ADMIN]
-  [TECH-SPEC: Admin quản lý sản phẩm và ảnh qua Express/SQLite; đơn hàng và voucher tiếp tục dùng store mock hiện có.]
+  [TECH-SPEC: Sản phẩm, danh mục và voucher dùng Express/SQLite; bảng đơn ở trang này vẫn là demo.]
   [FILES-SYNC: frontend/admin.html, frontend/js/app.js, frontend/js/store.js, backend/src/routes/admin.js (đích)]
   ============================================================================ -->
   <main class="wrap">
     <header class="page-head"><span class="eyebrow"><i></i> E-PACK Marketplace</span><h1>Quản trị hệ thống</h1><p>Tổng quan hoạt động và cập nhật trực tiếp sản phẩm, đơn hàng, voucher.</p></header>
-    <nav class="pill-row" style="margin-bottom:16px" aria-label="Đi tới mục quản trị"><a class="btn btn-quiet btn-small" href="#dashboard">Tổng quan</a><a class="btn btn-quiet btn-small" href="#products">Sản phẩm</a><a class="btn btn-quiet btn-small" href="#orders">Đơn hàng</a><a class="btn btn-quiet btn-small" href="#vouchers">Voucher</a></nav>
+    <nav class="pill-row" style="margin-bottom:16px" aria-label="Đi tới mục quản trị"><a class="btn btn-quiet btn-small" href="#dashboard">Tổng quan</a><a class="btn btn-quiet btn-small" href="#products">Sản phẩm</a><a class="btn btn-quiet btn-small" href="#categories">Danh mục</a><a class="btn btn-quiet btn-small" href="#orders">Đơn hàng</a><a class="btn btn-quiet btn-small" href="#vouchers">Voucher</a></nav>
     <section id="dashboard" class="section" style="padding-top:0">
       <div class="dashboard-kpis">
         <article class="kpi"><span>Doanh thu tháng</span><strong id="kpiRevenue"></strong><small class="muted">Từ đơn đã hoàn thành</small></article>
@@ -28,7 +28,7 @@
         <article class="kpi"><span>Tỷ lệ hoàn thành</span><strong id="kpiCompletion"></strong><small class="muted">Đơn hàng hoàn tất</small></article>
       </div>
       <div class="admin-grid" style="margin-top:14px">
-        <section class="panel"><div class="section-head"><div><h2 style="font:600 14px var(--font-family-base)">Giá trị đơn theo tháng</h2><p>Giá trị đơn hàng trong 6 tháng gần nhất.</p></div></div><div class="bar-chart" id="revenueChart" role="img" aria-label="Biểu đồ giá trị đơn theo tháng"></div></section>
+        <section class="panel"><div class="section-head"><div><h2 style="font:600 14px var(--font-family-base)">Giá trị đơn theo tháng</h2><p id="revenueDescription">Giá trị đơn hàng trong 6 tháng gần nhất (demo).</p></div></div><div class="bar-chart" id="revenueChart" role="img" aria-label="Biểu đồ giá trị đơn theo tháng"></div></section>
         <section class="panel"><div class="section-head"><div><h2 style="font:600 14px var(--font-family-base)">Trạng thái đơn hàng</h2><p>Phân bổ theo tiến độ hiện tại.</p></div></div><div class="order-bars" id="statusChart"></div></section>
       </div>
     </section>
@@ -38,19 +38,40 @@
       <div class="table-wrap"><table><thead><tr><th>Sản phẩm</th><th>Danh mục / SKU</th><th>Chất liệu / Quy cách</th><th>Giá cơ bản</th><th>Trạng thái</th><th>Thao tác</th></tr></thead><tbody id="productRows"></tbody></table></div>
     </section>
 
+    <section class="section" id="categories">
+      <div class="section-head"><div><h2>Quản lý danh mục</h2><p>Danh mục đang được sử dụng không thể xóa hoặc đổi slug; có thể ẩn thay thế.</p></div></div>
+      <div class="admin-grid">
+        <form class="panel form-grid" id="categoryForm">
+          <input id="categoryId" type="hidden">
+          <label class="field"><span>Tên danh mục</span><input id="categoryName" maxlength="200" required></label>
+          <label class="field"><span>Slug (chữ thường, số, dấu gạch ngang)</span><input id="categorySlug" maxlength="200" pattern="[a-z0-9]+(-[a-z0-9]+)*" required></label>
+          <label class="field"><span>Trạng thái</span><select id="categoryActive"><option value="true">Hiển thị</option><option value="false">Ẩn</option></select></label>
+          <div class="field"><button class="btn btn-primary" type="submit">Lưu danh mục</button><button class="btn btn-quiet" id="resetCategory" type="button">Tạo mới</button></div>
+        </form>
+        <div class="table-wrap"><table><thead><tr><th>Tên</th><th>Slug</th><th>Trạng thái</th><th>Thao tác</th></tr></thead><tbody id="categoryRows"></tbody></table></div>
+      </div>
+    </section>
+
     <section class="section" id="orders">
-      <div class="section-head"><div><h2>Quản lý đơn hàng</h2><p>Cập nhật trạng thái để khách hàng theo dõi trong tài khoản.</p></div></div>
+      <div class="section-head"><div><h2>Quản lý đơn hàng demo</h2><p>Danh sách này chỉ lưu trên trình duyệt. Đơn Backend được quản lý tại Tổng quan Admin.</p></div></div>
       <div class="table-wrap"><table><thead><tr><th>Mã đơn</th><th>Khách hàng</th><th>Sản phẩm</th><th>Tổng dự kiến</th><th>Ngày tạo</th><th>Trạng thái</th></tr></thead><tbody id="orderRows"></tbody></table></div>
     </section>
 
     <section class="section" id="vouchers">
-      <div class="section-head"><div><h2>Quản lý khuyến mãi</h2><p>Tạo mã giảm giá và bật/tắt mã hiện có.</p></div></div>
+      <div class="section-head"><div><h2>Quản lý khuyến mãi / voucher</h2><p id="voucherMode">Đang tải nguồn dữ liệu...</p></div></div>
       <div class="admin-grid">
         <form class="panel form-grid" id="voucherForm">
+          <input id="voucherId" type="hidden">
           <label class="field"><span>Mã voucher</span><input id="voucherCode" required pattern="[A-Za-z0-9]{3,20}" placeholder="VD: EPACK10"></label>
+          <label class="field"><span>Tiêu đề</span><input id="voucherTitle" maxlength="200" required></label>
+          <label class="field"><span>Mô tả</span><input id="voucherDescription" maxlength="1000" required></label>
           <label class="field"><span>Loại ưu đãi</span><select id="voucherType"><option value="percent">Phần trăm (%)</option><option value="fixed">Số tiền (đ)</option></select></label>
           <label class="field"><span>Giá trị</span><input id="voucherValue" type="number" min="1" required></label>
-          <div class="field" style="align-self:end"><button class="btn btn-primary" type="submit">＋ Tạo voucher</button></div>
+          <label class="field"><span>Tổng số lượng</span><input id="voucherQuantity" type="number" min="0" value="100" required></label>
+          <label class="field"><span>Số ngày hiệu lực</span><input id="voucherDays" type="number" min="1" value="30" required></label>
+          <label class="field"><span>Bắt đầu</span><input id="voucherStart" type="datetime-local" step="1" required></label>
+          <label class="field"><span>Trạng thái</span><select id="voucherActive"><option value="true">Bật</option><option value="false">Tắt</option></select></label>
+          <div class="field" style="align-self:end"><button class="btn btn-primary" type="submit" disabled>Lưu voucher</button><button class="btn btn-quiet" id="resetVoucher" type="button">Tạo mới</button></div>
         </form>
         <div class="table-wrap"><table><thead><tr><th>Mã</th><th>Ưu đãi</th><th>Trạng thái</th><th></th></tr></thead><tbody id="voucherRows"></tbody></table></div>
       </div>
@@ -91,6 +112,11 @@
       const statuses=['Chờ báo giá','Đang sản xuất','Đang giao','Hoàn thành'];
       const productDialog=$('productDialog');
       let productCatalog={categories:[],products:[]};
+      let categories=[];
+      let vouchers=[];
+      let voucherStartSnapshot=null;
+      let realVoucherMode=false;
+      let voucherReady=false;
       let imageDraft=[];
       let activeCategorySlug='';
       function renderDashboard(){
@@ -115,6 +141,32 @@
         $('revenueChart').innerHTML=months.map((monthEntry,index)=>`<div class="bar-item" title="${ui.escape(monthEntry.label)} · ${ui.money(totals[index])}"><strong class="small">${totals[index]?ui.money(totals[index]):''}</strong><i style="height:${Math.max(4,totals[index]/max*65)}%"></i><span>${ui.escape(monthEntry.label)}</span></div>`).join('');
         $('statusChart').innerHTML=statuses.map(status=>{const count=orders.filter(order=>order.status===status).length;return `<div class="order-bar"><span>${ui.escape(status)}</span><div class="order-bar-track"><i style="width:${orders.length?count/orders.length*100:0}%"></i></div><b>${count}</b></div>`;}).join('');
       }
+      async function refreshDashboard(){
+        try{
+          const stats=await api.getAdminStatistics();
+          if(!stats){renderDashboard();return;}
+          const total=stats.orderStatuses.reduce((sum,row)=>sum+row.count,0);
+          const completed=stats.orderStatuses.find(row=>row.status==='completed')?.count||0;
+          $('kpiRevenue').textContent=ui.money(stats.kpis.monthlyRevenue);
+          $('kpiOrders').textContent=total.toLocaleString('vi-VN');
+          $('kpiBest').textContent=stats.kpis.bestProduct;
+          $('kpiBestCount').textContent=`${stats.kpis.bestProductQuantity.toLocaleString('vi-VN')} sản phẩm trong đơn hoàn thành tháng này`;
+          $('kpiCompletion').textContent=`${total?Math.round(completed/total*100):0}%`;
+          $('revenueDescription').textContent=`Đơn hoàn thành theo ngày tạo trong năm ${stats.year} (SQLite).`;
+          const max=Math.max(...stats.yearlyRevenue,1);
+          $('revenueChart').innerHTML=stats.yearlyRevenue.map((value,index)=>`<div class="bar-item" title="Tháng ${index+1} · ${ui.money(value)}"><strong class="small">${value?ui.money(value):''}</strong><i style="height:${Math.max(4,value/max*65)}%"></i><span>T${index+1}</span></div>`).join('');
+          const labels={pending:'Chờ xử lý',confirmed:'Đã xác nhận',in_production:'Đang sản xuất',shipping:'Đang giao',completed:'Hoàn thành',cancelled:'Đã hủy'};
+          $('statusChart').innerHTML=Object.entries(labels).map(([status,label])=>{
+            const count=stats.orderStatuses.find(row=>row.status===status)?.count||0;
+            return `<div class="order-bar"><span>${ui.escape(label)}</span><div class="order-bar-track"><i style="width:${total?count/total*100:0}%"></i></div><b>${count}</b></div>`;
+          }).join('');
+        }catch(error){
+          ['kpiRevenue','kpiOrders','kpiBest','kpiBestCount','kpiCompletion'].forEach(id=>{$(id).textContent='—';});
+          $('revenueChart').replaceChildren();$('statusChart').replaceChildren();
+          $('revenueDescription').textContent='Không tải được thống kê Backend.';
+          ui.toast(`Không tải được thống kê: ${error.message}`,true);
+        }
+      }
       async function renderProducts(){
         const rows=await Promise.all(productCatalog.products.map(async product=>{
           const primary=product.images.find(image=>image.isPrimary)||product.images[0];
@@ -137,6 +189,49 @@
         ).join('');
         await renderProducts();
       }
+      async function loadCategories(){
+        categories=await api.getAdminCategories();
+        $('categoryRows').innerHTML=categories.map(category=>`<tr>
+          <td>${ui.escape(category.name)}</td><td>${ui.escape(category.slug)}</td>
+          <td>${category.isActive?'Hiển thị':'Ẩn'}</td>
+          <td><button class="btn btn-quiet btn-small" type="button" data-edit-category="${category.id}">Sửa</button>
+          <button class="btn btn-danger btn-small" type="button" data-delete-category="${category.id}">Xóa</button></td>
+        </tr>`).join('')||'<tr><td colspan="4" class="muted">Chưa có danh mục.</td></tr>';
+      }
+      function resetCategory(){ $('categoryForm').reset();$('categoryId').value=''; }
+      $('resetCategory').addEventListener('click',resetCategory);
+      $('categoryForm').addEventListener('submit',async event=>{
+        event.preventDefault();
+        const button=event.currentTarget.querySelector('button[type="submit"]');
+        button.disabled=true;
+        try{
+          await api.saveAdminCategory($('categoryId').value,{
+            name:$('categoryName').value,slug:$('categorySlug').value,isActive:$('categoryActive').value==='true'
+          });
+          resetCategory();
+          await Promise.all([loadCategories(),loadProductCatalog()]);
+          ui.toast('Đã lưu danh mục.');
+        }catch(error){ui.toast(error.message,true);}
+        finally{button.disabled=false;}
+      });
+      $('categoryRows').addEventListener('click',async event=>{
+        const edit=event.target.closest('[data-edit-category]');
+        const remove=event.target.closest('[data-delete-category]');
+        if(edit){
+          const category=categories.find(item=>String(item.id)===edit.dataset.editCategory);
+          if(!category){ui.toast('Không tìm thấy danh mục.',true);return;}
+          $('categoryId').value=category.id;$('categoryName').value=category.name;
+          $('categorySlug').value=category.slug;$('categoryActive').value=String(category.isActive);
+        }else if(remove&&window.confirm('Xóa danh mục này?')){
+          remove.disabled=true;
+          try{
+            await api.deleteAdminCategory(remove.dataset.deleteCategory);
+            resetCategory();
+            await Promise.all([loadCategories(),loadProductCatalog()]);
+            ui.toast('Đã xóa danh mục.');
+          }catch(error){ui.toast(error.message,true);remove.disabled=false;}
+        }
+      });
       function releaseImagePreviews(){
         imageDraft.forEach(image=>{if(image.previewUrl&&image.file)URL.revokeObjectURL(image.previewUrl);});
       }
@@ -169,12 +264,40 @@
         </tr>`).join('')||'<tr><td colspan="6" class="muted">Chưa có đơn hàng.</td></tr>';
       }
       function renderVouchers(){
-        $('voucherRows').innerHTML=store.getVouchers().map(voucher=>`<tr>
-          <td><strong>${ui.escape(voucher.code)}</strong></td><td>${voucher.type==='percent'?`${Number(voucher.value)}%`:`${ui.money(voucher.value)}`}</td>
-          <td><span class="status">${voucher.active?'Đang bật':'Đang tắt'}</span></td>
-          <td><button class="btn btn-quiet btn-small" type="button" data-toggle-voucher="${ui.escape(voucher.code)}">${voucher.active?'Tắt':'Bật'}</button></td>
+        $('voucherRows').innerHTML=vouchers.map(voucher=>`<tr>
+          <td><strong>${ui.escape(voucher.code)}</strong></td><td>${voucher.discountType==='percent'?`${Number(voucher.discountValue)}%`:`${ui.money(voucher.discountValue)}`}</td>
+          <td><span class="status">${voucher.isActive?'Đang bật':'Đang tắt'}</span></td>
+          <td><button class="btn btn-quiet btn-small" type="button" data-edit-voucher="${ui.escape(voucher.id)}">Sửa</button>
+          <button class="btn btn-danger btn-small" type="button" data-delete-voucher="${ui.escape(voucher.id)}">Xóa</button></td>
         </tr>`).join('')||'<tr><td colspan="4" class="muted">Chưa có voucher.</td></tr>';
       }
+      async function loadVouchers(){
+        voucherReady=false;
+        $('voucherForm').querySelector('button[type="submit"]').disabled=true;
+        realVoucherMode=await api.isApiFeatureEnabled('USE_REAL_AUTH_API');
+        if(realVoucherMode){
+          vouchers=await api.getAdminVouchers();
+          $('voucherMode').textContent='Dữ liệu SQLite. Voucher đã gắn với đơn không thể xóa; voucher gắn với đơn chưa thanh toán không thể sửa.';
+        }else{
+          vouchers=store.getVouchers().map(voucher=>({
+            ...voucher,id:voucher.code,title:voucher.title||voucher.code,
+            discountType:voucher.type,discountValue:voucher.value,isActive:voucher.active,
+            totalQuantity:voucher.totalQuantity??100,validDays:voucher.validDays??30,
+            startsAt:voucher.startsAt||new Date().toISOString()
+          }));
+          $('voucherMode').textContent='Voucher demo lưu trên trình duyệt, không đồng bộ Backend.';
+        }
+        renderVouchers();
+        voucherReady=true;
+        $('voucherForm').querySelector('button[type="submit"]').disabled=false;
+      }
+      function resetVoucher(){
+        $('voucherForm').reset();$('voucherId').value='';
+        voucherStartSnapshot=null;
+        const now=new Date();
+        $('voucherStart').value=new Date(now.getTime()-now.getTimezoneOffset()*60000).toISOString().slice(0,19);
+      }
+      $('resetVoucher').addEventListener('click',resetVoucher);
       function resetProductForm(product){
         releaseImagePreviews();
         imageDraft=(product?.images||[]).map(image=>({...image,file:null,previewUrl:''}));
@@ -327,28 +450,72 @@
         const orders=store.getOrders().map(order=>order.id===select.dataset.orderId?{...order,status:select.value}:order);
         store.saveOrders(orders);renderAll();ui.toast('Đã cập nhật trạng thái đơn hàng.');
       });
-      $('voucherForm').addEventListener('submit',event=>{
+      $('voucherForm').addEventListener('submit',async event=>{
         event.preventDefault();
-        const code=$('voucherCode').value.trim().toUpperCase();
-        const vouchers=store.getVouchers();
-        if(vouchers.some(voucher=>voucher.code.toUpperCase()===code)){ui.toast('Mã voucher đã tồn tại.',true);return;}
-        const type=$('voucherType').value,value=Number($('voucherValue').value);
-        if(type==='percent'&&value>90){ui.toast('Mức giảm theo phần trăm tối đa là 90%.',true);return;}
-        vouchers.unshift({code,type,value,active:true,description:type==='percent'?`Giảm ${value}% đơn hàng`:`Giảm ${ui.money(value)} đơn hàng`});
-        store.saveVouchers(vouchers);$('voucherForm').reset();renderVouchers();ui.toast('Đã tạo voucher.');
+        const button=event.currentTarget.querySelector('button[type="submit"]');
+        button.disabled=true;
+        try{
+          const voucher={
+            code:$('voucherCode').value,title:$('voucherTitle').value,description:$('voucherDescription').value,
+            discountType:$('voucherType').value,discountValue:Number($('voucherValue').value),
+            totalQuantity:Number($('voucherQuantity').value),validDays:Number($('voucherDays').value),
+            startsAt:voucherStartSnapshot&&voucherStartSnapshot.display===$('voucherStart').value
+              ?voucherStartSnapshot.value:new Date($('voucherStart').value).toISOString(),
+            isActive:$('voucherActive').value==='true'
+          };
+          if(realVoucherMode)await api.saveAdminVoucher($('voucherId').value,voucher);
+          else{
+            const code=voucher.code.trim().toUpperCase();
+            if(voucher.discountType==='percent'&&voucher.discountValue>90)throw new Error('Mức giảm theo phần trăm tối đa là 90%.');
+            if(store.getVouchers().some(item=>item.code.toUpperCase()===code&&item.code!==$('voucherId').value))throw new Error('Mã voucher đã tồn tại.');
+            const existing=store.getVouchers().filter(item=>item.code!==$('voucherId').value);
+            existing.unshift({...voucher,code,type:voucher.discountType,value:voucher.discountValue,active:voucher.isActive});
+            store.saveVouchers(existing);
+          }
+          resetVoucher();await loadVouchers();ui.toast('Đã lưu voucher.');
+        }catch(error){ui.toast(error.message,true);}
+        finally{button.disabled=!voucherReady;}
       });
-      $('voucherRows').addEventListener('click',event=>{
-        const button=event.target.closest('[data-toggle-voucher]');
-        if(!button)return;
-        const vouchers=store.getVouchers().map(voucher=>voucher.code===button.dataset.toggleVoucher?{...voucher,active:!voucher.active}:voucher);
-        store.saveVouchers(vouchers);renderVouchers();ui.toast('Đã cập nhật trạng thái voucher.');
+      $('voucherRows').addEventListener('click',async event=>{
+        const edit=event.target.closest('[data-edit-voucher]');
+        const remove=event.target.closest('[data-delete-voucher]');
+        if(edit){
+          const voucher=vouchers.find(item=>String(item.id)===edit.dataset.editVoucher);
+          if(!voucher){ui.toast('Không tìm thấy voucher.',true);return;}
+          $('voucherId').value=voucher.id;$('voucherCode').value=voucher.code;$('voucherTitle').value=voucher.title;
+          $('voucherDescription').value=voucher.description;$('voucherType').value=voucher.discountType;
+          $('voucherValue').value=voucher.discountValue;$('voucherQuantity').value=voucher.totalQuantity;
+          $('voucherDays').value=voucher.validDays;$('voucherActive').value=String(voucher.isActive);
+          const value=/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/.test(voucher.startsAt)
+            ?`${voucher.startsAt.replace(' ','T')}Z`:voucher.startsAt;
+          const date=new Date(value);
+          $('voucherStart').value=new Date(date.getTime()-date.getTimezoneOffset()*60000).toISOString().slice(0,19);
+          voucherStartSnapshot={display:$('voucherStart').value,value};
+        }else if(remove&&window.confirm('Xóa voucher này?')){
+          remove.disabled=true;
+          try{
+            if(realVoucherMode)await api.deleteAdminVoucher(remove.dataset.deleteVoucher);
+            else store.saveVouchers(store.getVouchers().filter(item=>item.code!==remove.dataset.deleteVoucher));
+            resetVoucher();await loadVouchers();ui.toast('Đã xóa voucher.');
+          }
+          catch(error){ui.toast(error.message,true);remove.disabled=false;}
+        }
       });
-      function renderAll(){renderDashboard();void renderProducts().catch(error=>ui.toast(error.message,true));renderOrders();renderVouchers();}
+      function renderAll(){void refreshDashboard();void renderProducts().catch(error=>ui.toast(error.message,true));renderOrders();}
       window.addEventListener('epack:store-change',event=>{if(event.detail&&['orders','vouchers'].includes(event.detail.key))renderAll();});
-      renderDashboard();renderOrders();renderVouchers();
+      void refreshDashboard();renderOrders();resetVoucher();
+      loadVouchers().catch(error=>{
+        $('voucherMode').textContent='Không tải được voucher Backend.';
+        $('voucherRows').innerHTML=`<tr><td colspan="4" class="muted">${ui.escape(error.message)}</td></tr>`;
+        ui.toast(`Không tải được voucher: ${error.message}`,true);
+      });
       loadProductCatalog().catch(error=>{
         $('productRows').innerHTML=`<tr><td colspan="6" class="muted">${ui.escape(error.message)}</td></tr>`;
         ui.toast(`Không tải được sản phẩm từ Backend: ${error.message}`,true);
+      });
+      loadCategories().catch(error=>{
+        $('categoryRows').innerHTML=`<tr><td colspan="4" class="muted">${ui.escape(error.message)}</td></tr>`;
+        ui.toast(`Không tải được danh mục: ${error.message}`,true);
       });
     })();
   </script>

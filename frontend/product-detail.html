@@ -24,7 +24,7 @@
         <div>
           <div class="detail-preview" id="detailPreview">
             <div class="preview-mode-toggle" id="previewModeToggle" role="group" aria-label="Chế độ xem trước" hidden>
-              <button type="button" id="preview2DButton" aria-pressed="true">2D Phẳng</button>
+              <button type="button" id="preview2DButton" aria-pressed="true">2D Khuôn bế</button>
               <button type="button" id="preview3DButton" aria-pressed="false">3D Tương tác</button>
             </div>
             <img id="productImage" src="img/packaging-box.jpg" alt="Mẫu bao bì">
@@ -44,7 +44,7 @@
           <div class="upload-area">
             <label for="artworkInput">＋ Tải ảnh thiết kế bao bì riêng (Full Wrap)</label>
             <input id="artworkInput" type="file" accept=".png,.jpg,.jpeg,.svg,.webp,image/png,image/jpeg,image/svg+xml,image/webp">
-            <p>Ảnh phủ nền toàn bề mặt mô hình · PNG, JPG, JPEG, SVG hoặc WebP · tối đa 10 MB</p>
+            <p>Ảnh phủ nền toàn bề mặt mô hình · PNG, JPG, JPEG, SVG hoặc WebP · tối đa 10 MB. Trong Studio, ảnh sẽ mở ở chế độ xem 3D.</p>
             <div class="file-name" id="artworkFileName" aria-live="polite"></div>
           </div>
           <label class="field" id="logoPlacementField" hidden><span>Vị trí Logo</span>
@@ -71,7 +71,10 @@
             <label class="field" id="widthField"><span>Rộng (mm)</span><input id="width" type="number" min="10" max="2000"></label>
             <label class="field" id="heightField"><span>Cao (mm)</span><input id="height" type="number" min="1" max="2000"></label>
             <label class="field"><span>Chất liệu</span><select id="material"></select></label>
-            <label class="field"><span>Số lượng đặt in</span><select id="quantity"><option value="">-- Chọn số lượng --</option><option value="500">500</option><option value="1000">1.000</option><option value="5000">5.000</option><option value="10000">10.000</option></select></label>
+            <div>
+              <label class="field"><span>Số lượng đặt in</span><select id="quantity"><option value="">-- Chọn số lượng --</option><option value="500">500</option><option value="1000">1.000</option><option value="5000">5.000</option><option value="10000">10.000</option><option value="custom">Nhập số lượng khác</option></select></label>
+              <label class="field" id="customQuantityField" style="margin-top:8px" hidden><span>Nhập số lượng</span><input id="customQuantity" type="number" min="500" max="100000" step="1" inputmode="numeric" aria-describedby="customQuantityHelp customQuantityError" disabled><small id="customQuantityHelp" class="muted"></small><small id="customQuantityError" role="status"></small></label>
+            </div>
             <label class="field"><span>Gia công</span><select id="finish"></select></label>
           </div>
           <div class="panel" style="background:var(--mint);border-color:var(--mint-line);padding:12px">
@@ -135,6 +138,7 @@
       let product=store.getProduct(params.get('id'));
       if(!product||product.active===false)product=products.find(item=>item.active!==false)||products[0];
       let logoAsset=null,artworkAsset=null,logoName='',previewMode='2d',viewer3d=null,threeLoadPromise=null,last3DErrorAt=0;
+      let viewerInitPromise=null,previewRequestId=0;
       const activeObjectUrls=new Set();
       const uploadTokens={logo:0,artwork:0};
       let pricingUpdateToken=0,addingToCart=false;
@@ -159,6 +163,21 @@
       function setOptions(select,values,placeholder){
         select.innerHTML=`<option value="">${placeholder}</option>${values.map(value=>`<option value="${ui.escape(value)}">${ui.escape(value)}</option>`).join('')}`;
       }
+      function minimumQuantity(){
+        return Math.max(500,Number(product.minOrderQuantity)||0);
+      }
+      function updateCustomQuantityField(){
+        const custom=$('quantity').value==='custom';
+        $('customQuantityField').hidden=!custom;
+        $('customQuantity').disabled=!custom;
+      }
+      function setQuantity(value){
+        const quantity=String(value);
+        const preset=[...$('quantity').options].some(option=>option.value===quantity&&quantity!=='custom');
+        $('quantity').value=preset?quantity:'custom';
+        $('customQuantity').value=preset?'':quantity;
+        updateCustomQuantityField();
+      }
       function setConfigFields(){
         const tube=studio&&product.category==='tube',label=studio&&product.category==='label';
         $('lengthField').querySelector('span').textContent=tube?'Đường kính (mm)':'Kích thước · Dài (mm)';
@@ -181,7 +200,7 @@
           $('logoPlacement').value='FRONT';
           setOptions($('material'),materialOptions,'-- Chọn chất liệu --');
           setOptions($('finish'),finishOptions,'-- Chọn quy cách gia công --');
-          $('quantity').value='';
+          setQuantity('');
         }else{
           const defaults=product.dimensions;
           $('length').value=defaults[0];$('width').value=defaults[1];$('height').value=defaults[2];
@@ -189,8 +208,10 @@
           $('material').value=materialOptions.includes(product.material)?product.material:materialOptions[0];
           setOptions($('finish'),finishOptions,'-- Chọn quy cách gia công --');
           $('finish').value=finishOptions.includes(product.finish)?product.finish:finishOptions[0];
-          $('quantity').value='1000';
+          setQuantity('1000');
         }
+        $('customQuantity').min=String(minimumQuantity());
+        $('customQuantityHelp').textContent=`Nhập số nguyên từ ${minimumQuantity().toLocaleString('vi-VN')} đến 100.000 sản phẩm.`;
       }
       function renderProduct(blank=studio){
         $('productCategory').textContent=product.categoryName;
@@ -239,8 +260,8 @@
             product.category,
             config.dimensions,
             config.material,
-            config.artworkFileUrl,
-            config.logoUrl,
+            artworkAsset?.previewUrl||config.artworkFileUrl,
+            logoAsset?.previewUrl||config.logoUrl,
             config.logoPlacement,
             config.hideEpackMark
           );
@@ -249,12 +270,13 @@
       function updateBrandPreviews(){
         const removeEpackLogo=$('removeEpackLogo').checked;
         const hasUserLogo=Boolean(logoAsset);
+        const showDieline=studio&&previewMode==='2d';
         $('detailPreview').classList.toggle('has-user-logo',hasUserLogo);
         $('detailPreview').classList.toggle('logo-placement-top', $('logoPlacement').value==='TOP_LID');
         $('detailPreview').classList.toggle('epack-logo-removed',removeEpackLogo);
-        $('epackLogoPreview').hidden=removeEpackLogo||previewMode==='3d';
-        $('logoPreview').hidden=!logoAsset||previewMode==='3d';
-        $('artworkPreview').hidden=!artworkAsset||previewMode==='3d';
+        $('epackLogoPreview').hidden=removeEpackLogo||previewMode==='3d'||showDieline;
+        $('logoPreview').hidden=!logoAsset||previewMode==='3d'||showDieline;
+        $('artworkPreview').hidden=!artworkAsset||previewMode==='3d'||showDieline;
       }
       function persistentFileUrl(url){
         return typeof url==='string'&&!url.startsWith('blob:')?url:'';
@@ -338,12 +360,20 @@
         await threeLoadPromise;
       }
       async function setPreviewMode(mode){
+        const requestId=++previewRequestId;
         if(mode==='3d'&&studio&&!viewer3d){
           $('preview3DButton').disabled=true;
           try{
-            await ensureThreeLoaded();
-            viewer3d=window.EPackPreview3D.init3DViewer('preview3DViewer');
+            if(!viewerInitPromise){
+              viewerInitPromise=(async()=>{
+                await ensureThreeLoaded();
+                return window.EPackPreview3D.init3DViewer('preview3DViewer');
+              })().finally(()=>{viewerInitPromise=null;});
+            }
+            viewer3d=await viewerInitPromise;
+            if(requestId!==previewRequestId)return;
           }catch(error){
+            if(requestId!==previewRequestId)return;
             console.error('E-PACK: Không thể khởi tạo chế độ xem trước 3D.',error);
             const reason=/webgl|context/i.test(String(error.message))
               ?'Chrome không tạo được WebGL context. Hãy bật Hardware acceleration trong cài đặt trình duyệt.'
@@ -359,7 +389,6 @@
         $('preview2DButton').setAttribute('aria-pressed',String(!is3d));
         $('preview3DButton').setAttribute('aria-pressed',String(is3d));
         $('productImage').hidden=is3d;
-        $('logoPreview').hidden=is3d||!logoAsset;
         $('preview3DViewer').hidden=!is3d;
         $('reset3DView').hidden=!is3d;
         $('preview3DHint').hidden=!is3d;
@@ -376,6 +405,7 @@
         $('productSelector').addEventListener('change',event=>{
           const next=products.find(item=>item.category===event.target.value&&item.active!==false);
           if(!next)return;
+          uploadTokens.logo++;uploadTokens.artwork++;
           product=next;logoAsset=null;artworkAsset=null;logoName='';
           $('logoPreview').hidden=true;$('logoPreview').removeAttribute('src');
           $('artworkPreview').hidden=true;$('artworkPreview').removeAttribute('src');
@@ -405,7 +435,7 @@
           dimensions,
           material:$('material').value,
           finish:$('finish').value,
-          quantity:Number($('quantity').value),
+          quantity:Number($('quantity').value==='custom'?$('customQuantity').value:$('quantity').value),
           logoName,
           logoFileName:logoAsset?.fileName||'',
           logoUrl:logoAsset?.fileUrl||'',
@@ -418,19 +448,25 @@
           removeEpackLogo:hideEpackMark
         };
       }
+      function quantityError(quantity){
+        if(!Number.isInteger(quantity)||quantity<minimumQuantity()||quantity>100000){
+          return `Số lượng đặt in phải là số nguyên từ ${minimumQuantity().toLocaleString('vi-VN')} đến 100.000 sản phẩm.`;
+        }
+        return '';
+      }
       function configurationError(config=currentConfig()){
         if(!dimensionsAreValid())return 'Kích thước phải nằm trong giới hạn cho phép (10-2.000 mm).';
         if(!config.material)return 'Vui lòng chọn chất liệu.';
         if(!config.finish)return 'Vui lòng chọn quy cách gia công.';
-        if(!Number.isInteger(config.quantity)||config.quantity<Math.max(500,Number(product.minOrderQuantity)||0)||config.quantity>100000){
-          return `Số lượng đặt in phải đạt tối thiểu ${Math.max(500,Number(product.minOrderQuantity)||0)} sản phẩm.`;
-        }
-        return '';
+        return quantityError(config.quantity);
       }
       async function updatePrice(){
         const requestToken=++pricingUpdateToken;
         const config=currentConfig();
         sync3DPreview();
+        const customError=$('quantity').value==='custom'?quantityError(config.quantity):'';
+        $('customQuantityError').textContent=customError;
+        $('customQuantity').setAttribute('aria-invalid',String(Boolean(customError)));
         const valid=!configurationError(config);
         $('addToCart').disabled=!valid;
         $('requestQuote').disabled=!valid;
@@ -455,7 +491,12 @@
           if(requestToken===pricingUpdateToken)ui.toast(error.message,true);
         }
       }
-      ['length','width','height','material','quantity','finish'].forEach(id=>$(id).addEventListener('input',()=>{void updatePrice();}));
+      ['length','width','height','material','customQuantity','finish'].forEach(id=>$(id).addEventListener('input',()=>{void updatePrice();}));
+      $('quantity').addEventListener('change',()=>{
+        updateCustomQuantityField();
+        void updatePrice();
+        if($('quantity').value==='custom')$('customQuantity').focus();
+      });
       $('material').addEventListener('change',()=>{
         const preview=$('detailPreview');
         preview.classList.remove('is-sheening');
@@ -543,20 +584,28 @@
             if(asset.fileUrl.startsWith('blob:'))URL.revokeObjectURL(asset.fileUrl);
             return;
           }
-          if(asset.fileUrl.startsWith('blob:'))activeObjectUrls.add(asset.fileUrl);
+          asset.previewUrl=asset.fileUrl.startsWith('blob:')?asset.fileUrl:URL.createObjectURL(file);
+          activeObjectUrls.add(asset.previewUrl);
           if(isLogo){
             logoAsset=asset;
             logoName=asset.fileName;
-            $('logoPreview').src=asset.fileUrl;
+            $('logoPreview').src=asset.previewUrl;
           }else{
             artworkAsset=asset;
-            $('artworkPreview').src=asset.fileUrl;
+            $('artworkPreview').src=asset.previewUrl;
           }
           status.textContent=`Đã tải: ${asset.fileName}`;
           updateBrandPreviews();
           sync3DPreview();
           updatePrice();
+          if(studio){
+            void setPreviewMode('3d').catch(error=>{
+              console.error('E-PACK: Không thể chuyển sang xem trước 3D.',error);
+              ui.toast('Không thể chuyển sang xem trước 3D. Vui lòng thử lại.',true);
+            });
+          }
         }catch(error){
+          if(token!==uploadTokens[assetType])return;
           status.textContent='';
           if(isLogo){logoAsset=null;logoName='';}
           else artworkAsset=null;
@@ -676,7 +725,7 @@
         }
         if([...$('material').options].some(option=>option.value===config.material))$('material').value=config.material;
         if([...$('finish').options].some(option=>option.value===config.finish))$('finish').value=config.finish;
-        $('quantity').value=Number(config.quantity)||1000;
+        setQuantity(Number(config.quantity)||1000);
         $('logoPlacement').value=['TOP_LID','FRONT'].includes(config.logoPlacement)?config.logoPlacement:'FRONT';
         $('removeEpackLogo').checked=config.hideEpackMark===true||config.removeEpackLogo===true;
         const logoUrl=config.logoUrl||design.logoThumbnailUrl||'';
@@ -709,13 +758,21 @@
       },{once:true});
       window.addEventListener('epack:store-change',event=>{
         if(!event.detail||event.detail.key!=='products')return;
+        const quantitySelection=$('quantity').value;
+        const customQuantity=$('customQuantity').value;
         const products=store.getProducts();
         const requested=products.find(item=>String(item.id)===String(params.get('id')));
         const categoryFallback=event.detail.source==='backend'
           ?products.find(item=>item.category===product.category)
           :null;
         product=requested||categoryFallback||store.getProduct(product.id)||products[0];
-        if(product)renderProduct(studio);
+        if(product){
+          renderProduct(studio);
+          $('quantity').value=quantitySelection;
+          $('customQuantity').value=customQuantity;
+          updateCustomQuantityField();
+          void updatePrice();
+        }
       });
     })();
   </script>

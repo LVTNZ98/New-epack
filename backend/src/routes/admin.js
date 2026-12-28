@@ -1,6 +1,11 @@
 const express = require('express');
 const bcrypt = require('bcryptjs');
+const multer = require('multer');
+const { convertPolicyDocument, MAX_DOCUMENT_SIZE } = require('../services/policyDocumentService');
 const { publicUser, BCRYPT_ROUNDS } = require('../services/authService');
+const { getAdminStatistics } = require('../services/adminStatisticsService');
+const { listCategories, saveCategory, deleteCategory } = require('../services/adminCategoryService');
+const { listVouchers, saveVoucher, deleteVoucher } = require('../services/adminVoucherService');
 const {
   getAdminCatalog,
   createProduct,
@@ -14,6 +19,82 @@ function createAdminRouter({
 }) {
   const router = express.Router();
   router.use(authMiddleware.authenticate, authMiddleware.requireRole('Admin'));
+  const policyUpload = multer({
+    storage: multer.memoryStorage(),
+    limits: { fileSize: MAX_DOCUMENT_SIZE, files: 1, fields: 0, parts: 1 }
+  });
+
+  router.get('/statistics', (request, response, next) => {
+    try {
+      response.json(getAdminStatistics(db));
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  function categoryId(value) {
+    const id = Number(value);
+    if (!Number.isSafeInteger(id) || id <= 0) {
+      throw Object.assign(new Error('ID danh mục không hợp lệ.'), { status: 400 });
+    }
+    return id;
+  }
+
+  function forwardCategoryError(error, next) {
+    if (error.code === 'SQLITE_CONSTRAINT_UNIQUE') {
+      error.status = 409;
+      error.message = 'Slug danh mục đã được sử dụng.';
+    }
+    next(error);
+  }
+
+  router.get('/categories', (request, response, next) => {
+    try { response.json({ categories: listCategories(db) }); } catch (error) { next(error); }
+  });
+  router.post('/categories', (request, response, next) => {
+    try { response.status(201).json({ category: saveCategory(db, null, request.body) }); }
+    catch (error) { forwardCategoryError(error, next); }
+  });
+  router.put('/categories/:id', (request, response, next) => {
+    try { response.json({ category: saveCategory(db, categoryId(request.params.id), request.body) }); }
+    catch (error) { forwardCategoryError(error, next); }
+  });
+  router.delete('/categories/:id', (request, response, next) => {
+    try {
+      deleteCategory(db, categoryId(request.params.id));
+      response.json({ success: true });
+    } catch (error) { forwardCategoryError(error, next); }
+  });
+
+  function voucherId(value) {
+    const id = Number(value);
+    if (!Number.isSafeInteger(id) || id <= 0) {
+      throw Object.assign(new Error('ID voucher không hợp lệ.'), { status: 400 });
+    }
+    return id;
+  }
+  function forwardVoucherError(error, next) {
+    if (error.code === 'SQLITE_CONSTRAINT_UNIQUE') {
+      error.status = 409;
+      error.message = 'Mã voucher đã được sử dụng.';
+    }
+    next(error);
+  }
+  router.get('/vouchers', (request, response, next) => {
+    try { response.json({ vouchers: listVouchers(db) }); } catch (error) { next(error); }
+  });
+  router.post('/vouchers', (request, response, next) => {
+    try { response.status(201).json({ voucher: saveVoucher(db, null, request.body) }); }
+    catch (error) { forwardVoucherError(error, next); }
+  });
+  router.put('/vouchers/:id', (request, response, next) => {
+    try { response.json({ voucher: saveVoucher(db, voucherId(request.params.id), request.body) }); }
+    catch (error) { forwardVoucherError(error, next); }
+  });
+  router.delete('/vouchers/:id', (request, response, next) => {
+    try { deleteVoucher(db, voucherId(request.params.id)); response.json({ success: true }); }
+    catch (error) { forwardVoucherError(error, next); }
+  });
 
   function forwardProductError(error, next) {
     if (error.code === 'SQLITE_CONSTRAINT_UNIQUE') {
@@ -88,6 +169,16 @@ function createAdminRouter({
   router.get('/site-content', (request, response, next) => {
     try {
       response.json({ contents: siteContentService.getAll() });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  router.post('/site-content/privacy-policy/document', policyUpload.single('file'), async (request, response, next) => {
+    try {
+      const converted = await convertPolicyDocument(request.file);
+      const content = siteContentService.updatePrivacyDocument(converted);
+      response.json({ content, warnings: converted.warnings });
     } catch (error) {
       next(error);
     }

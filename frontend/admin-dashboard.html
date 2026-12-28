@@ -181,7 +181,7 @@
       <nav class="nav-tabs" aria-label="Điều hướng quản trị">
         <a href="admin-dashboard.html" aria-current="page">Tổng quan</a>
         <a href="#production-orders">Đơn hàng sản xuất</a>
-        <a href="#recent-rfqs">Yêu cầu báo giá (RFQ) <span class="count">5</span></a>
+        <a href="#recent-rfqs">Yêu cầu báo giá (RFQ)</a>
         <a href="supplier-dashboard.html">Quản lý xưởng in</a>
         <a href="buyer-dashboard.html">Khách hàng B2B</a>
         <a href="#members">Thành viên &amp; Nhà cung ứng</a>
@@ -203,7 +203,7 @@
       <div><h1>Tổng quan hoạt động sản xuất &amp; kinh doanh</h1><p>Theo dõi doanh thu, yêu cầu báo giá và tiến độ xưởng in.</p></div>
       <div class="heading-actions">
         <label class="sr-only" for="monthFilter">Thời gian</label>
-        <select class="date-filter" id="monthFilter" aria-label="Lọc thời gian"><option>Thời gian: Tháng 12 / 2026</option></select>
+        <span class="date-filter" id="monthFilter"></span>
         <button class="button button-primary" type="button" id="exportReport">＋ Xuất báo cáo Excel</button>
       </div>
     </section>
@@ -215,8 +215,8 @@
     </section>
     <section class="middle-grid">
       <article class="card panel">
-        <div class="panel-head"><div><h2>Biểu đồ doanh thu năm 2026</h2><p class="panel-subtitle">Doanh thu theo tháng (triệu đồng)</p></div><div class="year-total">Tổng năm<strong id="yearTotal"></strong></div></div>
-        <div class="chart" id="revenueChart" role="img" aria-label="Biểu đồ doanh thu 12 tháng năm 2026"></div>
+        <div class="panel-head"><div><h2 id="revenueChartTitle">Biểu đồ doanh thu</h2><p class="panel-subtitle">Giá trị đơn hoàn thành theo ngày tạo (triệu đồng)</p></div><div class="year-total">Tổng năm<strong id="yearTotal"></strong></div></div>
+        <div class="chart" id="revenueChart" role="img" aria-label="Biểu đồ doanh thu 12 tháng"></div>
       </article>
       <article class="card panel" id="recent-rfqs">
         <div class="panel-head"><div><h2>Yêu cầu báo giá gần đây</h2><p class="panel-subtitle">5 yêu cầu cần theo dõi</p></div></div>
@@ -225,7 +225,7 @@
       </article>
     </section>
     <section class="card panel orders-section" id="production-orders">
-      <div class="panel-head"><div><h2>Quản lý đơn hàng sản xuất hàng loạt</h2><p class="panel-subtitle">Preflight file in và theo dõi tiến độ tại xưởng.</p></div></div>
+      <div class="panel-head"><div><h2>Quản lý đơn hàng sản xuất hàng loạt</h2><p class="panel-subtitle" id="orderSource">Preflight file in và theo dõi tiến độ tại xưởng.</p></div></div>
       <div class="orders-toolbar">
         <label class="sr-only" for="statusFilter">Lọc trạng thái</label>
         <select class="order-filter" id="statusFilter"><option value="">Lọc trạng thái: Tất cả</option><option>Chờ duyệt file</option><option>Kiểm tra CMYK</option><option>Đã duyệt file</option><option>Đang sản xuất</option><option>Đang giao hàng</option><option>Hoàn thành</option></select>
@@ -294,13 +294,14 @@
           <p>Thêm/sửa sản phẩm, tải nhiều ảnh, chọn ảnh chính và sắp xếp ảnh.</p>
           <a class="button button-primary" href="admin.html#products">Mở quản lý sản phẩm &amp; ảnh →</a>
         </article>
-        <form class="system-card" data-site-content-form="privacy-policy">
+        <form class="system-card" id="privacyPolicyForm">
           <h3>Chính sách bảo mật</h3>
-          <p>Sửa nội dung hiển thị công khai tại trang Chính sách bảo mật. Nội dung được lưu dưới dạng văn bản thuần.</p>
-          <label for="privacyPolicyContent">Nội dung chính sách</label>
-          <textarea id="privacyPolicyContent" name="content" maxlength="50000" required></textarea>
+          <p>Tải tệp Word .docx (tối đa 5 MB); toàn bộ nội dung sẽ thay thế chính sách đang công bố.</p>
+          <label for="privacyPolicyDocument">Tệp Word</label>
+          <input id="privacyPolicyDocument" type="file" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" required>
           <p class="system-status" id="privacyPolicyStatus" aria-live="polite"></p>
-          <button class="button button-primary" type="submit">Lưu chính sách</button>
+          <p id="privacyPolicyWarnings" aria-live="polite"></p>
+          <button class="button button-primary" type="submit">Tải lên và công bố</button>
         </form>
         <form class="system-card" data-site-content-form="terms-of-service">
           <h3>Điều khoản dịch vụ</h3>
@@ -398,19 +399,19 @@
       function renderKpis(){
         const {kpis}=dashboardData;
         $('kpiRevenue').textContent=money(kpis.monthlyRevenue);
-        $('revenueChange').textContent=`+${kpis.revenueChange}%`;
+        $('revenueChange').textContent=kpis.revenueChange===null?'—':`${kpis.revenueChange>=0?'+':''}${Number(kpis.revenueChange.toFixed(1))}%`;
         $('revenueCompare').textContent=`So với ${money(kpis.previousRevenue)} tháng trước`;
         $('kpiOrders').textContent=`${kpis.newOrders} đơn`;
         $('productionQuantity').textContent=`Tổng sản lượng ${kpis.productionQuantity.toLocaleString('vi-VN')} sản phẩm`;
         $('bestProduct').textContent=kpis.bestProduct;
-        $('bestProductQuantity').textContent=`${kpis.bestProductQuantity.toLocaleString('vi-VN')} cái đã xuất xưởng`;
+        $('bestProductQuantity').textContent=`${kpis.bestProductQuantity.toLocaleString('vi-VN')} sản phẩm trong đơn hoàn thành`;
         $('pendingRfqs').textContent=`${kpis.pendingRfqs} chờ duyệt`;
       }
       function renderChart(){
         const values=dashboardData.monthlyRevenue;
-        const max=Math.max(...values);
-        $('yearTotal').textContent=`${values.reduce((sum,value)=>sum+value,0)} Triệu`;
-        $('revenueChart').innerHTML=values.map((value,index)=>`<div class="chart-month" aria-label="Tháng ${index+1}: ${value} triệu"><div class="chart-bar-wrap"><i class="chart-bar${value<10?' low':''}" style="height:${Math.max(4,value/max*100)}%"></i></div><span>T${index+1}</span></div>`).join('');
+        const max=Math.max(...values,1);
+        $('yearTotal').textContent=`${Number(values.reduce((sum,value)=>sum+value,0).toFixed(2)).toLocaleString('vi-VN')} triệu`;
+        $('revenueChart').innerHTML=values.map((value,index)=>`<div class="chart-month" aria-label="Tháng ${index+1}: ${Number(value.toFixed(2))} triệu"><div class="chart-bar-wrap"><i class="chart-bar${value<10?' low':''}" style="height:${Math.max(4,value/max*100)}%"></i></div><span>T${index+1}</span></div>`).join('');
       }
       function renderRfqs(){
         $('rfqRows').innerHTML=dashboardData.rfqs.map(rfq=>`<tr data-searchable="${escape(`${rfq.id} ${rfq.customer} ${rfq.product}`.toLocaleLowerCase('vi'))}"><td class="rfq-code">#${escape(rfq.id)}</td><td>${escape(rfq.customer)}</td><td>${escape(rfq.product)}</td><td><span class="status" data-status="${escape(rfq.status)}">${escape(rfq.status)}</span></td></tr>`).join('');
@@ -648,7 +649,7 @@
       }
       async function renderSiteContent(){
         const contentByKey={
-          'privacy-policy':{input:$('privacyPolicyContent'),status:$('privacyPolicyStatus')},
+          'privacy-policy':{status:$('privacyPolicyStatus')},
           'terms-of-service':{input:$('termsOfServiceContent'),status:$('termsOfServiceStatus')}
         };
         try{
@@ -656,7 +657,7 @@
           contents.forEach(content=>{
             const target=contentByKey[content.key];
             if(!target)return;
-            target.input.value=content.content;
+            if(target.input)target.input.value=content.content;
             target.status.textContent=`Cập nhật lần cuối: ${content.updatedAt}`;
           });
         }catch(error){notify(`Không tải được nội dung hệ thống: ${error.message}`,true);}
@@ -695,6 +696,24 @@
           );
           Object.entries(profile).forEach(([key,value])=>{
             if(form.elements.namedItem(key))form.elements.namedItem(key).value=value;
+          });
+          $('privacyPolicyForm').addEventListener('submit',async event=>{
+            event.preventDefault();
+            const form=event.currentTarget;
+            if(!form.reportValidity())return;
+            if(!window.confirm('Tài liệu mới sẽ thay thế chính sách bảo mật đang công bố. Tiếp tục?'))return;
+            const button=form.querySelector('button[type="submit"]');
+            button.disabled=true;
+            try{
+              const result=await api.uploadAdminPrivacyPolicy($('privacyPolicyDocument').files[0]);
+              $('privacyPolicyStatus').textContent=`Đã công bố · cập nhật ${result.content.updatedAt}`;
+              $('privacyPolicyWarnings').textContent=result.warnings.length
+                ?`Lưu ý khi chuyển đổi: ${result.warnings.join('; ')}`
+                :'Vui lòng kiểm tra trang công khai để xác nhận định dạng.';
+              form.reset();
+              notify('Đã công bố tài liệu chính sách bảo mật.');
+            }catch(error){notify(error.message,true);}
+            finally{button.disabled=false;}
           });
           $('merchantPaymentProfileStatus').textContent=`Đã lưu · cập nhật ${profile.updatedAt||'trên trình duyệt'}`;
           notify('Đã lưu hồ sơ thanh toán E-PACK mẫu.');
@@ -738,14 +757,42 @@
       }
       async function refresh(){
         dashboardData=api.getAdminDashboardData();
+        let statisticsAvailable=true;
+        try{
+          const statistics=await api.getAdminStatistics();
+          if(statistics){
+            const labels={open:'Chờ báo giá',quoted:'Đang báo giá',accepted:'Đã chốt',cancelled:'Đã hủy',expired:'Hết hạn'};
+            dashboardData.kpis=statistics.kpis;
+            dashboardData.monthlyRevenue=statistics.yearlyRevenue.map(value=>value/1000000);
+            dashboardData.rfqs=statistics.rfqs.map(rfq=>({...rfq,status:labels[rfq.status]||rfq.status}));
+            $('monthFilter').textContent=`Tháng ${statistics.month} · SQLite`;
+            $('revenueChartTitle').textContent=`Biểu đồ doanh thu năm ${statistics.year}`;
+          }else{
+            $('monthFilter').textContent='Dữ liệu demo';
+            $('revenueChartTitle').textContent='Biểu đồ doanh thu demo';
+          }
+        }catch(error){
+          statisticsAvailable=false;
+          dashboardData.rfqs=[];
+          ['kpiRevenue','revenueChange','revenueCompare','kpiOrders','productionQuantity','bestProduct','bestProductQuantity','pendingRfqs','yearTotal'].forEach(id=>{$(id).textContent='—';});
+          $('revenueChart').replaceChildren();
+          $('monthFilter').textContent='Không tải được thống kê';
+          $('revenueChartTitle').textContent='Không tải được biểu đồ';
+          notify(`Không tải được thống kê Backend: ${error.message}`,true);
+        }
         try{
           const liveOrders=await api.getAdminProductionOrders();
-          if(liveOrders!==null)dashboardData.productionOrders=liveOrders.map(mapProductionOrder);
+          if(liveOrders!==null){
+            dashboardData.productionOrders=liveOrders.map(mapProductionOrder);
+            $('orderSource').textContent='Đơn Backend: preflight file in và theo dõi tiến độ tại xưởng.';
+          }else $('orderSource').textContent='Đơn demo trên trình duyệt, không phản ánh SQLite.';
         }catch(error){
           dashboardData.productionOrders=[];
+          $('orderSource').textContent='Không tải được đơn hàng Backend.';
           notify(`Không tải được đơn hàng từ Backend: ${error.message}`,true);
         }
-        renderKpis();renderChart();renderRfqs();renderOrders();
+        if(statisticsAvailable){renderKpis();renderChart();}
+        renderRfqs();renderOrders();
       }
       $('statusFilter').addEventListener('change',renderOrders);
       $('quickSearch').addEventListener('input',()=>{
@@ -847,7 +894,7 @@
         const csv='\uFEFF'+rows.map(row=>row.map(value=>`"${String(value).replace(/"/g,'""')}"`).join(',')).join('\r\n');
         const url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));
         const link=document.createElement('a');
-        link.href=url;link.download='e-pack-bao-cao-thang-12-2026.csv';link.click();URL.revokeObjectURL(url);
+        link.href=url;link.download='e-pack-bao-cao-don-hang.csv';link.click();URL.revokeObjectURL(url);
         notify('Đã xuất báo cáo dạng CSV tương thích Excel.');
       });
       window.addEventListener('epack:store-change',event=>{if(event.detail?.key==='workflow')refresh();});

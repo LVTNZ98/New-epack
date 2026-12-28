@@ -19,5 +19,5 @@ backend/obj/
 **/obj/
 # Bỏ qua tuyệt đối tài liệu nội bộ
 docs/*
-!docs/guide.md
-!docs/thuyetminh.md
+**/test/integration.test.js
+/AGENT.md

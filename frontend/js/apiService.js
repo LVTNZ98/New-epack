@@ -161,6 +161,12 @@
     };
   }
 
+  async function getAdminStatistics() {
+    const config = await getConfig();
+    if (!isFeatureEnabled(config, 'USE_REAL_AUTH_API')) return null;
+    return requestNode('/admin/statistics');
+  }
+
   function approveProductionOrders(orderIds) {
     if (!Array.isArray(orderIds) || orderIds.length === 0) {
       throw new Error('Hãy chọn ít nhất một đơn hàng để duyệt.');
@@ -260,6 +266,38 @@
       throw new Error('Admin API trả về catalog sản phẩm không hợp lệ.');
     }
     return result;
+  }
+
+  async function getAdminCategories() {
+    const result = await requestNode('/admin/categories');
+    if (!Array.isArray(result.categories)) throw new Error('Admin API trả về danh mục không hợp lệ.');
+    return result.categories;
+  }
+
+  async function getAdminVouchers() {
+    const result = await requestNode('/admin/vouchers');
+    if (!Array.isArray(result.vouchers)) throw new Error('Admin API trả về voucher không hợp lệ.');
+    return result.vouchers;
+  }
+
+  async function saveAdminVoucher(id, voucher) {
+    return requestNode(id ? `/admin/vouchers/${encodeURIComponent(id)}` : '/admin/vouchers', {
+      method: id ? 'PUT' : 'POST', body: voucher
+    });
+  }
+
+  async function deleteAdminVoucher(id) {
+    return requestNode(`/admin/vouchers/${encodeURIComponent(id)}`, { method: 'DELETE' });
+  }
+
+  async function saveAdminCategory(id, category) {
+    return requestNode(id ? `/admin/categories/${encodeURIComponent(id)}` : '/admin/categories', {
+      method: id ? 'PUT' : 'POST', body: category
+    });
+  }
+
+  async function deleteAdminCategory(id) {
+    return requestNode(`/admin/categories/${encodeURIComponent(id)}`, { method: 'DELETE' });
   }
 
   async function createAdminProduct(product) {
@@ -418,6 +456,18 @@
       throw new Error('Admin API không xác nhận nội dung đã lưu.');
     }
     return result.content;
+  }
+
+  async function uploadAdminPrivacyPolicy(file) {
+    const formData = new FormData();
+    formData.append('file', file, file.name);
+    const result = await requestNode('/admin/site-content/privacy-policy/document', {
+      method: 'POST', body: formData
+    });
+    if (result.content?.key !== 'privacy-policy' || !Array.isArray(result.warnings)) {
+      throw new Error('Admin API không xác nhận tài liệu chính sách đã lưu.');
+    }
+    return result;
   }
 
   async function getMerchantPaymentProfile() {
@@ -1277,10 +1327,17 @@
     register,
     isApiFeatureEnabled,
     getAdminProducts,
+    getAdminCategories,
+    getAdminVouchers,
+    saveAdminVoucher,
+    deleteAdminVoucher,
+    saveAdminCategory,
+    deleteAdminCategory,
     createAdminProduct,
     updateAdminProduct,
     deleteAdminProduct,
     getAdminSiteContent,
+    uploadAdminPrivacyPolicy,
     updateAdminSiteContent,
     getMerchantPaymentProfile,
     getAdminMerchantPaymentProfile,
@@ -1331,6 +1388,7 @@
     updateSupplierProduct,
     sendChatMessage,
     getAdminDashboardData,
+    getAdminStatistics,
     approveProductionOrders,
     orderStatuses: ORDER_STATUSES.slice(),
     statusLabels: { ...STATUS_LABELS }

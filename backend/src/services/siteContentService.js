@@ -1,23 +1,26 @@
 const { createHash } = require('node:crypto');
+const defaultPrivacyPolicy = require('../../../frontend/documents/privacy-policy.json');
 
 const LEGACY_TERMS_PLACEHOLDER = 'Nội dung điều khoản dịch vụ đang được chuẩn bị và sẽ được cập nhật tại đây.';
+const LEGACY_PRIVACY_PLACEHOLDER = [
+  '1. Mục đích và phạm vi thu thập thông tin',
+  '[Nội dung chính sách về thông tin doanh nghiệp, file thiết kế và logo thương hiệu sẽ được cập nhật tại đây.]',
+  '',
+  '2. Bảo mật bản quyền file thiết kế & Khuôn bế bao bì',
+  '[Nội dung cam kết bảo vệ bản quyền thiết kế và thỏa thuận NDA với các xưởng đối tác sẽ được cập nhật tại đây.]',
+  '',
+  '3. Thời gian lưu trữ và chia sẻ dữ liệu báo giá (RFQ)',
+  '[Thời hạn lưu trữ, mục đích sử dụng và phạm vi chia sẻ dữ liệu RFQ sẽ được cập nhật tại đây.]',
+  '',
+  '4. Thông tin liên hệ bộ phận quản lý dữ liệu E-PACK',
+  '[Thông tin liên hệ bộ phận phụ trách tiếp nhận và xử lý yêu cầu về dữ liệu sẽ được cập nhật tại đây.]'
+].join('\n');
 
 const CONTENT_DEFAULTS = {
   'privacy-policy': {
     title: 'Chính sách bảo mật thông tin khách hàng & Đối tác xưởng',
-    content: [
-      '1. Mục đích và phạm vi thu thập thông tin',
-      '[Nội dung chính sách về thông tin doanh nghiệp, file thiết kế và logo thương hiệu sẽ được cập nhật tại đây.]',
-      '',
-      '2. Bảo mật bản quyền file thiết kế & Khuôn bế bao bì',
-      '[Nội dung cam kết bảo vệ bản quyền thiết kế và thỏa thuận NDA với các xưởng đối tác sẽ được cập nhật tại đây.]',
-      '',
-      '3. Thời gian lưu trữ và chia sẻ dữ liệu báo giá (RFQ)',
-      '[Thời hạn lưu trữ, mục đích sử dụng và phạm vi chia sẻ dữ liệu RFQ sẽ được cập nhật tại đây.]',
-      '',
-      '4. Thông tin liên hệ bộ phận quản lý dữ liệu E-PACK',
-      '[Thông tin liên hệ bộ phận phụ trách tiếp nhận và xử lý yêu cầu về dữ liệu sẽ được cập nhật tại đây.]'
-    ].join('\n')
+    content: defaultPrivacyPolicy.content,
+    contentHtml: defaultPrivacyPolicy.contentHtml
   },
   'terms-of-service': {
     title: 'Điều khoản dịch vụ',
@@ -70,13 +73,20 @@ function createSiteContentService(db) {
       updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     )
   `);
+  if (!db.pragma('table_info(site_content)').some(column => column.name === 'content_html')) {
+    db.exec('ALTER TABLE site_content ADD COLUMN content_html TEXT');
+  }
   const insertDefault = db.prepare(`
-    INSERT OR IGNORE INTO site_content (content_key, title, content_text)
-    VALUES (?, ?, ?)
+    INSERT OR IGNORE INTO site_content (content_key, title, content_text, content_html)
+    VALUES (?, ?, ?, ?)
   `);
   for (const [key, content] of Object.entries(CONTENT_DEFAULTS)) {
-    insertDefault.run(key, content.title, content.content);
+    insertDefault.run(key, content.title, content.content, content.contentHtml || null);
   }
+  db.prepare(`
+    UPDATE site_content SET content_text = ?, content_html = ?, updated_at = CURRENT_TIMESTAMP
+    WHERE content_key = 'privacy-policy' AND content_text = ? AND content_html IS NULL
+  `).run(defaultPrivacyPolicy.content, defaultPrivacyPolicy.contentHtml, LEGACY_PRIVACY_PLACEHOLDER);
   db.prepare(`
     UPDATE site_content
     SET content_text = ?, updated_at = CURRENT_TIMESTAMP
@@ -84,28 +94,28 @@ function createSiteContentService(db) {
   `).run(CONTENT_DEFAULTS['terms-of-service'].content, LEGACY_TERMS_PLACEHOLDER);
 
   const selectByKey = db.prepare(`
-    SELECT content_key AS key, title, content_text AS content, updated_at AS updatedAt
+    SELECT content_key AS key, title, content_text AS content, content_html AS contentHtml, updated_at AS updatedAt
     FROM site_content WHERE content_key = ?
   `);
   const selectAll = db.prepare(`
-    SELECT content_key AS key, title, content_text AS content, updated_at AS updatedAt
+    SELECT content_key AS key, title, content_text AS content, content_html AS contentHtml, updated_at AS updatedAt
     FROM site_content ORDER BY content_key
   `);
   const updateContent = db.prepare(`
     UPDATE site_content
-    SET content_text = ?, updated_at = CURRENT_TIMESTAMP
+    SET content_text = ?, content_html = NULL, updated_at = CURRENT_TIMESTAMP
     WHERE content_key = ?
   `);
 
   return {
     get(key) {
       const content = selectByKey.get(normalizeContentKey(key));
-      return { ...content, version: contentVersion(content.content) };
+      return { ...content, version: contentVersion(content.contentHtml || content.content) };
     },
     getAll() {
       return selectAll.all().map(content => ({
         ...content,
-        version: contentVersion(content.content)
+        version: contentVersion(content.contentHtml || content.content)
       }));
     },
     update(key, input = {}) {
@@ -121,6 +131,14 @@ function createSiteContentService(db) {
       updateContent.run(content, normalizedKey);
       const updated = selectByKey.get(normalizedKey);
       return { ...updated, version: contentVersion(updated.content) };
+    },
+    updatePrivacyDocument({ content, contentHtml }) {
+      db.prepare(`
+        UPDATE site_content SET content_text = ?, content_html = ?, updated_at = CURRENT_TIMESTAMP
+        WHERE content_key = 'privacy-policy'
+      `).run(content, contentHtml);
+      const updated = selectByKey.get('privacy-policy');
+      return { ...updated, version: contentVersion(updated.contentHtml) };
     }
   };
 }

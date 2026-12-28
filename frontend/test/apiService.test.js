@@ -6,6 +6,38 @@ const vm = require('node:vm');
 
 const apiServiceSource = fs.readFileSync(path.join(__dirname, '..', 'js', 'apiService.js'), 'utf8');
 
+test('privacy page renders the published document and labels bundled fallback', async () => {
+  const html = fs.readFileSync(path.join(__dirname, '..', 'privacy-policy.html'), 'utf8');
+  const script = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].at(-1)[1];
+  const runPage = async (getPublicSiteContent, fetch) => {
+    const nodes = {
+      privacyContent: { classList: { add() {}, remove() {} }, innerHTML: '', textContent: '' },
+      privacyUpdated: { textContent: '' },
+      privacyPolicyTitle: { textContent: '' }
+    };
+    vm.runInNewContext(script, {
+      window: { EPackApiService: { getPublicSiteContent } },
+      document: { getElementById: id => nodes[id] },
+      fetch,
+      console: { warn() {}, error() {} }
+    });
+    await new Promise(resolve => setImmediate(resolve));
+    return nodes;
+  };
+  const published = await runPage(
+    async () => ({ title: 'Chính sách mới', content: 'văn bản', contentHtml: '<p>Nội dung mới</p>', updatedAt: '2026-12-28' }),
+    () => assert.fail('Published policy should not load the bundled fallback')
+  );
+  assert.equal(published.privacyContent.innerHTML, '<p>Nội dung mới</p>');
+  assert.equal(published.privacyPolicyTitle.textContent, 'Chính sách mới');
+  const fallback = await runPage(
+    async () => { throw new Error('Backend unavailable'); },
+    async () => ({ ok: true, json: async () => ({ content: 'bản mẫu', contentHtml: '<p>Bản mẫu</p>' }) })
+  );
+  assert.equal(fallback.privacyContent.innerHTML, '<p>Bản mẫu</p>');
+  assert.match(fallback.privacyUpdated.textContent, /không tải được chính sách máy chủ/);
+});
+
 test('buyer RFQs match numeric session IDs to string backend IDs', async () => {
   const workflow = {
     rfqs: [
